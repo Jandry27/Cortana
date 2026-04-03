@@ -1,0 +1,23 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+env/
+venv/
+ENV/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Project-specific
+audio/output/*.mp3
+logs/*.log
+temp_claurst/                       # Repositorio cargado por separado
+temp_jarvis/                        # Repositorio cargado por separado
+MEMORY.md                           # Memoria privada
+
+# Security
+# DESBLOQUEAR la línea de abajo si el repositorio es PÚBLICO
+# config/settings.py

@@ -1,0 +1,36 @@
+# ============================================================
+# CORTANA JARVIS v2.0 - requirements.txt
+# Instalar con: pip install -r requirements.txt
+# ============================================================
+
+# --- Core ---
+colorama>=0.4.6
+rich>=13.7.0
+python-dotenv>=1.0.0
+
+# --- STT (Reconocimiento de voz) ---
+SpeechRecognition>=3.10.0
+openai-whisper>=20231117
+sounddevice>=0.4.6
+scipy>=1.11.0
+
+# --- LLM ---
+openai>=1.14.0
+
+# --- TTS (Texto a Voz) ---
+edge-tts>=6.1.9
+pyttsx3>=2.90
+pygame>=2.5.2
+
+# --- Control del sistema ---
+pyautogui>=0.9.54
+pygetwindow>=0.0.9
+psutil>=5.9.0
+
+# --- Motor Jarvis (plugins) ---
+pluginmanager>=0.4.1
+nltk>=3.8.0
+wikipedia>=1.4.0
+requests>=2.28.0
+gtts>=2.3.0
+beautifulsoup4>=4.12.0
