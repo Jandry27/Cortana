@@ -57,6 +57,14 @@ def arrancar_telegram(callback_procesar):
             return
 
         texto = message.text
+        # Guardar chat_id para el notificador
+        chat_id = str(message.chat.id)
+        try:
+            with open("config/telegram_chat_id.txt", "w") as f:
+                f.write(chat_id)
+        except Exception:
+            pass
+
         bot.reply_to(message, "Procesando orden...")
         
         # Enviar al cerebro (main.py > procesar_comando)
@@ -69,6 +77,14 @@ def arrancar_telegram(callback_procesar):
     def recibe_audio(message):
         if not es_usuario_permitido(message.from_user.username):
             return
+
+        # Guardar chat_id para el notificador
+        chat_id = str(message.chat.id)
+        try:
+            with open("config/telegram_chat_id.txt", "w") as f:
+                f.write(chat_id)
+        except Exception:
+            pass
 
         bot.reply_to(message, "Descargando voz asegurada...")
         try:

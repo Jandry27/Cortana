@@ -29,6 +29,15 @@ logging.basicConfig(
     ]
 )
 
+# ---- Telegram Notifier ----
+try:
+    from modules.telegram_notifier import send_response_to_telegram, telegram_notifier
+    TELEGRAM_NOTIFIER_AVAILABLE = True
+    print(f"{Fore.GREEN}[Sistema] Notificador de Telegram cargado{Style.RESET_ALL}")
+except Exception as e:
+    TELEGRAM_NOTIFIER_AVAILABLE = False
+    print(f"{Fore.YELLOW}[Sistema] Notificador de Telegram no disponible: {e}{Style.RESET_ALL}")
+
 # ---- Módulos de Cortana (core — siempre disponibles) ----
 from modules.brain import pensar, limpiar_historial
 from modules.hands import detectar_intencion
@@ -170,6 +179,14 @@ def procesar_texto(texto: str):
         respuesta = pensar(texto, contexto_sistema=resultado_so)
         print(f"{Fore.CYAN}[Cortana] {respuesta}{Style.RESET_ALL}")
         hablar(respuesta)
+        
+        # Enviar respuesta a Telegram si está disponible
+        if TELEGRAM_NOTIFIER_AVAILABLE:
+            try:
+                send_response_to_telegram(texto, respuesta)
+            except Exception as e:
+                print(f"{Fore.YELLOW}[Telegram] Error enviando respuesta: {e}{Style.RESET_ALL}")
+        
         return True
 
     # Plugins de Jarvis
@@ -186,6 +203,14 @@ def procesar_texto(texto: str):
     respuesta = pensar(texto)
     print(f"{Fore.CYAN}[Cortana] {respuesta}{Style.RESET_ALL}")
     hablar(respuesta)
+    
+    # Enviar respuesta a Telegram si está disponible
+    if TELEGRAM_NOTIFIER_AVAILABLE:
+        try:
+            send_response_to_telegram(texto, respuesta)
+        except Exception as e:
+            print(f"{Fore.YELLOW}[Telegram] Error enviando respuesta: {e}{Style.RESET_ALL}")
+    
     return True
 
 

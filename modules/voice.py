@@ -46,10 +46,14 @@ def hablar(texto: str, usar_rvc: bool = False):
 
     # Ruta del archivo de audio temporal
     ruta_audio = os.path.join(AUDIO_OUTPUT_DIR, "response.mp3")
+    
+    logger.info(f"Generando audio JARVIS: '{texto[:50]}...'")
 
     try:
         # Generar audio con edge-tts
+        logger.debug(f"Usando voz: {TTS_VOICE}, rate: {TTS_RATE}, pitch: {TTS_PITCH}")
         asyncio.run(_generar_audio_async(texto, ruta_audio))
+        logger.debug(f"Audio generado en: {ruta_audio}")
 
         # === HOOK PARA RVC (Fase 2) ===
         # Cuando tengas el modelo RVC listo, descomenta esto:
@@ -58,10 +62,12 @@ def hablar(texto: str, usar_rvc: bool = False):
 
         # Reproducir el audio
         _reproducir_audio(ruta_audio)
+        logger.info("Audio reproducido exitosamente")
 
     except Exception as e:
         logger.error(f"Error en TTS: {e}")
         # Fallback a pyttsx3 si edge-tts falla
+        logger.warning("Usando fallback pyttsx3")
         _hablar_fallback(texto)
 
 

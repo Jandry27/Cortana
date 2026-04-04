@@ -16,9 +16,11 @@ LLM_MODEL    = "deepseek-chat"
 # ============================================================
 # TTS (Text-to-Speech)
 # ============================================================
-TTS_VOICE = "es-MX-DaliaNeural"
-TTS_RATE  = "+0%"
-TTS_PITCH = "+0Hz"
+# Configuración para voz tipo JARVIS (Iron Man)
+# en-GB-ThomasNeural suena más robótico/profesional como JARVIS
+TTS_VOICE = "en-GB-ThomasNeural"  # Voz británica masculina más robótica
+TTS_RATE  = "-12%"                # Velocidad calmada pero no demasiado lenta
+TTS_PITCH = "-8Hz"                # Tono ligeramente más bajo
 AUDIO_OUTPUT_DIR = "audio/tts_output"
 
 # ============================================================

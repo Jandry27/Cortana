@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CORTANA — Asistente IA</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap');
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: #000;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    font-family: 'Rajdhani', sans-serif;
+    overflow: hidden;
+    color: #00d4ff;
+  }
+
+  .scene {
+    position: relative;
+    width: 100vw;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+  }
+
+  /* Stars background */
+  .stars {
+    position: absolute;
+    inset: 0;
+    background: radial-gradient(ellipse at center, #050a1a 0%, #000 70%);
+  }
+
+  .star {
+    position: absolute;
+    background: #fff;
+    border-radius: 50%;
+    animation: twinkle var(--dur) ease-in-out infinite alternate;
+  }
+
+  @keyframes twinkle {
+    from { opacity: 0.1; transform: scale(0.8); }
+    to { opacity: 0.9; transform: scale(1.2); }
+  }
+
+  /* ===== ORB CONTAINER ===== */
+  .orb-wrapper {
+    position: relative;
+    width: 280px;
+    height: 280px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 30px;
+  }
+
+  /* Outer glow ring */
+  .ring-outer-glow {
+    position: absolute;
+    width: 280px;
+    height: 280px;
+    border-radius: 50%;
+    background: radial-gradient(circle, transparent 45%, rgba(0, 180, 255, 0.08) 70%, transparent 100%);
+    animation: outerGlowIdle 3s ease-in-out infinite;
+  }
+
+  .ring-outer-glow.speaking {
+    animation: outerGlowSpeak 0.6s ease-in-out infinite;
+  }
+
+  .ring-outer-glow.thinking {
+    animation: outerGlowThink 1.2s ease-in-out infinite;
+  }
+
+  @keyframes outerGlowIdle {
+    0%, 100% { transform: scale(1); opacity: 0.5; }
+    50% { transform: scale(1.05); opacity: 1; }
+  }
+
+  @keyframes outerGlowSpeak {
+    0%, 100% { transform: scale(1); opacity: 0.6; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+
+  @keyframes outerGlowThink {
+    0%, 100% { transform: scale(1); opacity: 0.4; }
+    50% { transform: scale(1.08); opacity: 0.8; }
+  }
+
+  /* SVG orb */
+  .orb-svg {
+    position: absolute;
+    width: 260px;
+    height: 260px;
+  }
+
+  /* Idle rotation */
+  .ring-group-1 { animation: rotateRing 8s linear infinite; transform-origin: 150px 150px; }
+  .ring-group-2 { animation: rotateRing 12s linear infinite reverse; transform-origin: 150px 150px; }
+  .ring-group-3 { animation: rotateRing 6s linear infinite; transform-origin: 150px 150px; }
+  .ring-group-4 { animation: rotateRing 20s linear infinite reverse; transform-origin: 150px 150px; }
+  .ring-group-5 { animation: rotateRing 4s linear infinite; transform-origin: 150px 150px; }
+
+  @keyframes rotateRing { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+
+  /* Speaking - speed up rotations */
+  .speaking .ring-group-1 { animation-duration: 2s; }
+  .speaking .ring-group-2 { animation-duration: 3s; }
+  .speaking .ring-group-3 { animation-duration: 1.5s; }
+  .speaking .ring-group-4 { animation-duration: 5s; }
+  .speaking .ring-group-5 { animation-duration: 1s; }
+
+  /* Thinking - moderate speed */
+  .thinking .ring-group-1 { animation-duration: 4s; }
+  .thinking .ring-group-2 { animation-duration: 6s; }
+  .thinking .ring-group-3 { animation-duration: 3s; }
+  .thinking .ring-group-4 { animation-duration: 10s; }
+  .thinking .ring-group-5 { animation-duration: 2s; }
+
+  /* Core pulse */
+  .core-pulse {
+    animation: corePulseIdle 3s ease-in-out infinite;
+    transform-origin: 150px 150px;
+  }
+
+  .speaking .core-pulse { animation: corePulseSpeak 0.5s ease-in-out infinite; }
+  .thinking .core-pulse { animation: corePulseThink 1s ease-in-out infinite; }
+
+  @keyframes corePulseIdle {
+    0%, 100% { transform: scale(1); opacity: 0.8; }
+    50% { transform: scale(1.03); opacity: 1; }
+  }
+
+  @keyframes corePulseSpeak {
+    0%, 100% { transform: scale(0.95); opacity: 0.9; }
+    50% { transform: scale(1.08); opacity: 1; }
+  }
+
+  @keyframes corePulseThink {
+    0%, 100% { transform: scale(0.98); opacity: 0.7; }
+    50% { transform: scale(1.04); opacity: 1; }
+  }
+
+  /* Energy arcs when speaking */
+  .energy-arc {
+    position: absolute;
+    width: 260px;
+    height: 260px;
+    border-radius: 50%;
+    border: 2px solid transparent;
+    opacity: 0;
+    transition: opacity 0.3s;
+  }
+
+  .speaking .energy-arc {
+    opacity: 1;
+    animation: energyArcSpeak 0.8s ease-in-out infinite;
+  }
+
+  .energy-arc:nth-child(2) { animation-delay: 0.15s; }
+  .energy-arc:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes energyArcSpeak {
+    0% { transform: scale(0.9); opacity: 0.8; border-color: rgba(0, 212, 255, 0.8); }
+    50% { transform: scale(1.1); opacity: 0.4; border-color: rgba(0, 150, 255, 0.6); }
+    100% { transform: scale(1.3); opacity: 0; border-color: rgba(0, 80, 255, 0); }
+  }
+
+  /* CORTANA name */
+  .ai-name {
+    font-family: 'Orbitron', monospace;
+    font-size: 26px;
+    font-weight: 900;
+    letter-spacing: 10px;
+    color: #00d4ff;
+    text-shadow: 0 0 20px rgba(0, 212, 255, 0.8), 0 0 40px rgba(0, 212, 255, 0.4);
+    margin-bottom: 6px;
+    animation: nameGlow 3s ease-in-out infinite;
+  }
+
+  @keyframes nameGlow {
+    0%, 100% { text-shadow: 0 0 20px rgba(0, 212, 255, 0.8), 0 0 40px rgba(0, 212, 255, 0.4); }
+    50% { text-shadow: 0 0 30px rgba(0, 212, 255, 1), 0 0 60px rgba(0, 212, 255, 0.7), 0 0 100px rgba(0, 180, 255, 0.4); }
+  }
+
+  .ai-subtitle {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 12px;
+    letter-spacing: 4px;
+    color: rgba(0, 212, 255, 0.45);
+    margin-bottom: 20px;
+  }
+
+  /* Status indicator */
+  .status-bar {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 16px;
+    font-size: 11px;
+    letter-spacing: 2px;
+    color: rgba(0, 212, 255, 0.6);
+  }
+
+  .status-dot {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #00ff9d;
+    animation: statusPulse 2s ease-in-out infinite;
+  }
+
+  .status-dot.thinking { background: #ffaa00; }
+  .status-dot.error { background: #ff4444; }
+
+  @keyframes statusPulse {
+    0%, 100% { box-shadow: 0 0 4px currentColor; opacity: 1; }
+    50% { box-shadow: 0 0 12px currentColor; opacity: 0.7; }
+  }
+
+  /* Tool activity bar */
+  .tool-bar {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 12px;
+    font-size: 10px;
+    letter-spacing: 1px;
+    color: rgba(0, 255, 157, 0.7);
+    min-height: 16px;
+    transition: opacity 0.3s;
+  }
+
+  .tool-bar:empty { opacity: 0; }
+
+  .tool-icon {
+    display: inline-block;
+    animation: toolSpin 1s linear infinite;
+  }
+
+  @keyframes toolSpin {
+    from { transform: rotate(0deg); }
+    to { transform: rotate(360deg); }
+  }
+
+  /* Chat area */
+  .chat-container {
+    width: min(640px, 90vw);
+    max-height: 200px;
+    overflow-y: auto;
+    background: rgba(0, 20, 40, 0.6);
+    border: 0.5px solid rgba(0, 212, 255, 0.2);
+    border-radius: 12px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    scrollbar-width: thin;
+    scrollbar-color: rgba(0, 212, 255, 0.3) transparent;
+  }
+
+  .chat-container::-webkit-scrollbar { width: 4px; }
+  .chat-container::-webkit-scrollbar-track { background: transparent; }
+  .chat-container::-webkit-scrollbar-thumb { background: rgba(0, 212, 255, 0.3); border-radius: 4px; }
+
+  .message {
+    margin-bottom: 10px;
+    font-size: 14px;
+    line-height: 1.6;
+    animation: fadeIn 0.4s ease;
+    white-space: pre-wrap;
+    word-wrap: break-word;
+  }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .message.user {
+    color: rgba(255, 255, 255, 0.75);
+    text-align: right;
+  }
+
+  .message.user::before {
+    content: 'JEFE → ';
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgba(255, 255, 255, 0.35);
+  }
+
+  .message.cortana {
+    color: rgba(0, 212, 255, 0.9);
+  }
+
+  .message.cortana::before {
+    content: 'CORTANA → ';
+    font-size: 10px;
+    letter-spacing: 2px;
+    color: rgba(0, 212, 255, 0.4);
+  }
+
+  .message.system {
+    color: rgba(0, 255, 157, 0.6);
+    font-size: 11px;
+    text-align: center;
+    font-style: italic;
+  }
+
+  .typing-indicator {
+    display: none;
+    align-items: center;
+    gap: 4px;
+    padding: 4px 0;
+  }
+
+  .typing-indicator.active { display: flex; }
+
+  .typing-dot {
+    width: 5px;
+    height: 5px;
+    background: #00d4ff;
+    border-radius: 50%;
+    animation: typingBounce 1s ease-in-out infinite;
+  }
+
+  .typing-dot:nth-child(2) { animation-delay: 0.15s; }
+  .typing-dot:nth-child(3) { animation-delay: 0.3s; }
+
+  @keyframes typingBounce {
+    0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
+    30% { transform: translateY(-5px); opacity: 1; }
+  }
+
+  /* Input area */
+  .input-area {
+    display: flex;
+    gap: 10px;
+    width: min(640px, 90vw);
+    align-items: center;
+  }
+
+  .input-field {
+    flex: 1;
+    background: rgba(0, 20, 40, 0.8);
+    border: 0.5px solid rgba(0, 212, 255, 0.3);
+    border-radius: 8px;
+    padding: 12px 16px;
+    color: #fff;
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 15px;
+    outline: none;
+    transition: border-color 0.2s;
+    letter-spacing: 0.5px;
+  }
+
+  .input-field::placeholder { color: rgba(0, 212, 255, 0.3); }
+
+  .input-field:focus {
+    border-color: rgba(0, 212, 255, 0.7);
+    box-shadow: 0 0 12px rgba(0, 212, 255, 0.15);
+  }
+
+  .send-btn {
+    background: rgba(0, 212, 255, 0.1);
+    border: 0.5px solid rgba(0, 212, 255, 0.5);
+    border-radius: 8px;
+    color: #00d4ff;
+    padding: 12px 20px;
+    cursor: pointer;
+    font-family: 'Orbitron', monospace;
+    font-size: 11px;
+    letter-spacing: 2px;
+    transition: all 0.2s;
+  }
+
+  .send-btn:hover {
+    background: rgba(0, 212, 255, 0.2);
+    box-shadow: 0 0 16px rgba(0, 212, 255, 0.3);
+  }
+
+  .send-btn:disabled {
+    opacity: 0.4;
+    cursor: not-allowed;
+  }
+
+  /* Scanline effect */
+  .scanline {
+    position: absolute;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0, 212, 255, 0.008) 2px,
+      rgba(0, 212, 255, 0.008) 4px
+    );
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Voice Button */
+  .voice-btn {
+    background: rgba(0, 212, 255, 0.1);
+    border: 0.5px solid rgba(0, 212, 255, 0.5);
+    border-radius: 8px;
+    color: #00d4ff;
+    padding: 12px 16px;
+    cursor: pointer;
+    font-size: 16px;
+    transition: all 0.2s;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .voice-btn:hover {
+    background: rgba(0, 212, 255, 0.2);
+    box-shadow: 0 0 16px rgba(0, 212, 255, 0.3);
+  }
+  .voice-btn.recording {
+    background: rgba(255, 50, 80, 0.2);
+    border-color: rgba(255, 50, 80, 0.8);
+    color: #ff3250;
+    animation: pulseMic 1.5s infinite;
+  }
+  @keyframes pulseMic {
+    0% { box-shadow: 0 0 0 0 rgba(255, 50, 80, 0.4); }
+    70% { box-shadow: 0 0 0 10px rgba(255, 50, 80, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(255, 50, 80, 0); }
+  }
+
+  /* Bottom info bar */
+  .info-bar {
+    position: absolute;
+    bottom: 12px;
+    display: flex;
+    gap: 24px;
+    font-size: 9px;
+    letter-spacing: 2px;
+    color: rgba(0, 212, 255, 0.25);
+    font-family: 'Orbitron', monospace;
+  }
+</style>
+</head>
+<body>
+
+<div class="scene">
+  <div class="stars" id="stars"></div>
+  <div class="scanline"></div>
+
+  <!-- ORB -->
+  <div class="orb-wrapper" id="orbWrapper">
+    <div class="ring-outer-glow" id="outerGlow"></div>
+
+    <div class="energy-arc"></div>
+    <div class="energy-arc"></div>
+    <div class="energy-arc"></div>
+
+    <svg class="orb-svg" id="orbSvg" viewBox="0 0 300 300" xmlns="http://www.w3.org/2000/svg">
+      <defs>
+        <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+          <feGaussianBlur stdDeviation="3" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <filter id="strongGlow" x="-80%" y="-80%" width="260%" height="260%">
+          <feGaussianBlur stdDeviation="6" result="blur"/>
+          <feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge>
+        </filter>
+        <radialGradient id="coreGrad" cx="40%" cy="35%">
+          <stop offset="0%" stop-color="#003a5c"/>
+          <stop offset="40%" stop-color="#001a30"/>
+          <stop offset="100%" stop-color="#000510"/>
+        </radialGradient>
+        <radialGradient id="innerGlowGrad" cx="50%" cy="50%">
+          <stop offset="0%" stop-color="rgba(0,180,255,0.3)"/>
+          <stop offset="60%" stop-color="rgba(0,80,160,0.1)"/>
+          <stop offset="100%" stop-color="transparent"/>
+        </radialGradient>
+      </defs>
+
+      <g class="ring-group-4">
+        <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(0,180,255,0.15)" stroke-width="0.5"/>
+        <g filter="url(#glow)">
+          <circle cx="150" cy="150" r="140" fill="none" stroke="rgba(0,180,255,0.4)" stroke-width="0.8" stroke-dasharray="4 24" stroke-linecap="round"/>
+        </g>
+      </g>
+
+      <g class="ring-group-5">
+        <circle cx="150" cy="150" r="128" fill="none" stroke="rgba(0,160,255,0.1)" stroke-width="0.5"/>
+        <g filter="url(#glow)">
+          <circle cx="150" cy="150" r="128" fill="none" stroke="rgba(0,200,255,0.5)" stroke-width="1" stroke-dasharray="1 6" stroke-linecap="round"/>
+        </g>
+      </g>
+
+      <g class="ring-group-3">
+        <circle cx="150" cy="150" r="115" fill="none" stroke="rgba(0,212,255,0.2)" stroke-width="0.5"/>
+        <g filter="url(#glow)">
+          <circle cx="150" cy="150" r="115" fill="none" stroke="rgba(0,212,255,0.7)" stroke-width="1" stroke-dasharray="2 5 6 5" stroke-linecap="round"/>
+        </g>
+        <g filter="url(#glow)" stroke="rgba(0,212,255,0.9)" stroke-width="1.5" stroke-linecap="round">
+          <line x1="150" y1="35" x2="150" y2="22"/>
+          <line x1="208" y1="57" x2="219" y2="47"/>
+          <line x1="251" y1="115" x2="264" y2="108"/>
+          <line x1="265" y1="150" x2="278" y2="150"/>
+          <line x1="251" y1="185" x2="264" y2="192"/>
+          <line x1="208" y1="243" x2="219" y2="253"/>
+          <line x1="150" y1="265" x2="150" y2="278"/>
+          <line x1="92" y1="243" x2="81" y2="253"/>
+          <line x1="49" y1="185" x2="36" y2="192"/>
+          <line x1="35" y1="150" x2="22" y2="150"/>
+          <line x1="49" y1="115" x2="36" y2="108"/>
+          <line x1="92" y1="57" x2="81" y2="47"/>
+        </g>
+      </g>
+
+      <g class="ring-group-2">
+        <circle cx="150" cy="150" r="100" fill="none" stroke="rgba(0,180,255,0.15)" stroke-width="1"/>
+        <g filter="url(#glow)">
+          <circle cx="150" cy="150" r="100" fill="none" stroke="rgba(0,180,255,0.6)" stroke-width="1.5" stroke-dasharray="3 3 8 3 3 3 20 3" stroke-linecap="round"/>
+        </g>
+      </g>
+
+      <g class="ring-group-1">
+        <circle cx="150" cy="150" r="84" fill="none" stroke="rgba(0,212,255,0.25)" stroke-width="1"/>
+        <g filter="url(#strongGlow)">
+          <circle cx="150" cy="150" r="84" fill="none" stroke="rgba(0,212,255,0.9)" stroke-width="1.5" stroke-dasharray="18 6 6 6" stroke-linecap="round"/>
+        </g>
+        <g filter="url(#glow)" fill="rgba(0,212,255,0.95)">
+          <circle cx="150" cy="66" r="2.5"/>
+          <circle cx="234" cy="150" r="2.5"/>
+          <circle cx="150" cy="234" r="2.5"/>
+          <circle cx="66" cy="150" r="2.5"/>
+          <circle cx="209" cy="91" r="1.8"/>
+          <circle cx="209" cy="209" r="1.8"/>
+          <circle cx="91" cy="209" r="1.8"/>
+          <circle cx="91" cy="91" r="1.8"/>
+        </g>
+      </g>
+
+      <circle cx="150" cy="150" r="72" fill="url(#coreGrad)" stroke="rgba(0,180,255,0.4)" stroke-width="1"/>
+      <circle cx="150" cy="150" r="72" fill="url(#innerGlowGrad)"/>
+
+      <g class="core-pulse">
+        <circle cx="150" cy="150" r="58" fill="none" stroke="rgba(0,212,255,0.3)" stroke-width="0.8"/>
+        <circle cx="150" cy="150" r="48" fill="none" stroke="rgba(0,212,255,0.2)" stroke-width="0.5"/>
+        <circle cx="150" cy="150" r="36" fill="none" stroke="rgba(0,180,255,0.4)" stroke-width="1"/>
+        <circle cx="150" cy="150" r="22" fill="rgba(0,5,20,0.95)" stroke="rgba(0,212,255,0.6)" stroke-width="1"/>
+        <circle cx="150" cy="150" r="14" fill="#000" stroke="none"/>
+        <g filter="url(#strongGlow)">
+          <circle cx="150" cy="150" r="5" fill="rgba(0,212,255,0.9)"/>
+        </g>
+        <circle cx="150" cy="150" r="3" fill="#00d4ff"/>
+        <g stroke="rgba(0,212,255,0.3)" stroke-width="0.5">
+          <line x1="150" y1="128" x2="150" y2="92"/>
+          <line x1="150" y1="172" x2="150" y2="208"/>
+          <line x1="128" y1="150" x2="92" y2="150"/>
+          <line x1="172" y1="150" x2="208" y2="150"/>
+        </g>
+      </g>
+
+      <ellipse cx="128" cy="118" rx="18" ry="10" fill="rgba(140,220,255,0.06)" transform="rotate(-30,128,118)"/>
+    </svg>
+  </div>
+
+  <!-- NAME -->
+  <div class="ai-name">CORTANA</div>
+  <div class="ai-subtitle">ASISTENTE DE INTELIGENCIA AUTÓNOMA — CLAURST ENGINE</div>
+
+  <!-- STATUS -->
+  <div class="status-bar">
+    <div class="status-dot" id="statusDot"></div>
+    <span id="statusText">SISTEMA EN LÍNEA — 19 HERRAMIENTAS ACTIVAS</span>
+  </div>
+
+  <!-- TOOL ACTIVITY -->
+  <div class="tool-bar" id="toolBar"></div>
+
+  <!-- CHAT -->
+  <div class="chat-container" id="chatBox">
+    <div class="message cortana">En línea, Jefe. Soy Cortana — tu agente de programación autónomo. ¿Qué necesitas?</div>
+    <div class="typing-indicator" id="typingIndicator">
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+      <div class="typing-dot"></div>
+    </div>
+  </div>
+
+  <!-- INPUT -->
+  <div class="input-area">
+    <button class="voice-btn" id="voiceBtn" onclick="toggleVoice()" title="Dictar por voz">🎤</button>
+    <input class="input-field" id="inputField" type="text" placeholder="Escribe o dicta tu orden, Jefe..." maxlength="2000" autocomplete="off"/>
+    <button class="send-btn" id="sendBtn" onclick="sendMessage()">ENVIAR</button>
+  </div>
+
+  <!-- BOTTOM INFO -->
+  <div class="info-bar">
+    <span>DEEPSEEK LLM</span>
+    <span>AUTO-COMPACT</span>
+    <span>DREAM SYS</span>
+    <span id="toolCount">19 TOOLS</span>
+  </div>
+</div>
+
+<script>
+// Generate stars
+(function() {
+  const s = document.getElementById('stars');
+  for (let i = 0; i < 120; i++) {
+    const star = document.createElement('div');
+    star.className = 'star';
+    const size = Math.random() * 2 + 0.5;
+    star.style.cssText = `
+      left:${Math.random()*100}%;
+      top:${Math.random()*100}%;
+      width:${size}px; height:${size}px;
+      --dur:${(Math.random()*3+2).toFixed(1)}s;
+      animation-delay:${(Math.random()*4).toFixed(1)}s;
+      opacity:${Math.random()*0.5+0.1};
+    `;
+    s.appendChild(star);
+  }
+})();
+
+const orbSvg = document.getElementById('orbSvg');
+const outerGlow = document.getElementById('outerGlow');
+const orbWrapper = document.getElementById('orbWrapper');
+const chatBox = document.getElementById('chatBox');
+const inputField = document.getElementById('inputField');
+const sendBtn = document.getElementById('sendBtn');
+const statusText = document.getElementById('statusText');
+const statusDot = document.getElementById('statusDot');
+const typingIndicator = document.getElementById('typingIndicator');
+const toolBar = document.getElementById('toolBar');
+const voiceBtn = document.getElementById('voiceBtn');
+
+// ==== WEB SPEECH API ====
+let recognition = null;
+let isRecording = false;
+
+if ('webkitSpeechRecognition' in window || 'SpeechRecognition' in window) {
+  const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SpeechRec();
+  recognition.lang = 'es-ES';
+  recognition.continuous = false;
+  recognition.interimResults = false;
+
+  recognition.onresult = function(event) {
+    const transcript = event.results[0][0].transcript;
+    inputField.value = transcript;
+    stopRecording();
+    sendMessage(); // Auto-enviar al terminar de hablar
+  };
+
+  recognition.onerror = function(event) {
+    console.error('Speech recognition error', event.error);
+    stopRecording();
+  };
+
+  recognition.onend = function() {
+    stopRecording();
+  };
+}
+
+function toggleVoice() {
+  if (!recognition) {
+    alert("El reconocimiento de voz no está soportado en este navegador (usa Chrome/Safari).");
+    return;
+  }
+  
+  if (isRecording) {
+    recognition.stop();
+  } else {
+    try {
+      recognition.start();
+      isRecording = true;
+      voiceBtn.classList.add('recording');
+      inputField.placeholder = "Escuchando... Habla ahora";
+    } catch(e) {
+      console.error(e);
+    }
+  }
+}
+
+function stopRecording() {
+  isRecording = false;
+  voiceBtn.classList.remove('recording');
+  inputField.placeholder = "Escribe o dicta tu orden, Jefe...";
+}
+// ========================
+
+let isProcessing = false;
+
+function setOrbState(state) {
+  // Remove all states
+  orbWrapper.classList.remove('speaking', 'thinking');
+  outerGlow.classList.remove('speaking', 'thinking');
+  orbSvg.classList.remove('speaking', 'thinking');
+  statusDot.classList.remove('thinking', 'error');
+
+  if (state === 'thinking') {
+    orbWrapper.classList.add('thinking');
+    outerGlow.classList.add('thinking');
+    orbSvg.classList.add('thinking');
+    statusDot.classList.add('thinking');
+    statusText.textContent = 'PROCESANDO...';
+  } else if (state === 'speaking') {
+    orbWrapper.classList.add('speaking');
+    outerGlow.classList.add('speaking');
+    orbSvg.classList.add('speaking');
+    statusText.textContent = 'RESPONDIENDO...';
+  } else if (state === 'error') {
+    statusDot.classList.add('error');
+    statusText.textContent = 'ERROR DE SEÑAL';
+  } else {
+    statusText.textContent = 'SISTEMA EN LÍNEA — 19 HERRAMIENTAS ACTIVAS';
+  }
+}
+
+function setToolActivity(toolName) {
+  if (toolName) {
+    toolBar.innerHTML = `<span class="tool-icon">⚙</span> EJECUTANDO: ${toolName.toUpperCase()}`;
+  } else {
+    toolBar.innerHTML = '';
+  }
+}
+
+function addMessage(role, text) {
+  const div = document.createElement('div');
+  div.className = `message ${role}`;
+  div.textContent = text;
+  chatBox.insertBefore(div, typingIndicator);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+function addSystemMessage(text) {
+  const div = document.createElement('div');
+  div.className = 'message system';
+  div.textContent = text;
+  chatBox.insertBefore(div, typingIndicator);
+  chatBox.scrollTop = chatBox.scrollHeight;
+}
+
+async function sendMessage() {
+  const text = inputField.value.trim();
+  if (!text || isProcessing) return;
+
+  inputField.value = '';
+  sendBtn.disabled = true;
+  isProcessing = true;
+  addMessage('user', text);
+
+  setOrbState('thinking');
+  typingIndicator.classList.add('active');
+  chatBox.scrollTop = chatBox.scrollHeight;
+
+  try {
+    const res = await fetch('/api/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message: text })
+    });
+
+    const data = await res.json();
+    
+    typingIndicator.classList.remove('active');
+    setToolActivity('');
+
+    if (data.error) {
+      addMessage('cortana', 'Error en los sistemas: ' + data.error);
+      setOrbState('error');
+      setTimeout(() => setOrbState('idle'), 3000);
+    } else {
+      // Show tools used if any
+      if (data.tools_used && data.tools_used.length > 0) {
+        addSystemMessage(`⚙ ${data.tools_used.length} herramienta(s) usada(s): ${data.tools_used.join(', ')}`);
+      }
+
+      setOrbState('speaking');
+      addMessage('cortana', data.response);
+
+      // Keep speaking animation based on text length
+      const readTime = Math.min(Math.max((data.response || '').length * 30, 1500), 5000);
+      setTimeout(() => setOrbState('idle'), readTime);
+    }
+  } catch (e) {
+    typingIndicator.classList.remove('active');
+    setToolActivity('');
+    addMessage('cortana', 'Interferencia detectada. Verifica que el servidor esté corriendo.');
+    setOrbState('error');
+    setTimeout(() => setOrbState('idle'), 3000);
+  }
+
+  sendBtn.disabled = false;
+  isProcessing = false;
+}
+
+inputField.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+
+// Focus input on load
+inputField.focus();
+</script>
+</body>
+</html>
