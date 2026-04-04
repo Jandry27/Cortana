@@ -1,35 +1,61 @@
 # ============================================================
 # CORTANA JARVIS - modules/brain.py
 # Módulo del Cerebro: LLM con personalidad de Cortana
+# v2.0 — Con Auto-Compact, Tool Budget y 25 ciclos de agente
+# Porteado del QueryLoop de Claurst
 # ============================================================
 
 import logging
 import json
 from openai import OpenAI
 from config.settings import (
-    LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, CORTANA_SYSTEM_PROMPT
+    LLM_BASE_URL, LLM_API_KEY, LLM_MODEL, CORTANA_SYSTEM_PROMPT,
+    MAX_TOOL_CYCLES, TOOL_RESULT_BUDGET, WORKING_DIRECTORY
 )
 from modules.state import CortanaState
 from modules.agent import AGENT_TOOLS, HERRAMIENTAS_EJECUTABLES
 from modules.dream import cargar_memoria_persistente
+from modules.compact import necesita_compactar, compactar_historial, truncar_resultados_herramientas, estimar_tokens
+from modules.context_analyzer import analizar_proyecto
 
 logger = logging.getLogger("cortana.brain")
 
-# Historial de conversación (memoria de sesión con recuerdos de largo plazo incrustados)
-memoria_largo_plazo = cargar_memoria_persistente()
-sys_prompt_final = CORTANA_SYSTEM_PROMPT + "\n\n[MEMORIA A LARGO PLAZO DE SESIONES ANTERIORES]:\n" + memoria_largo_plazo
+# ---- INICIALIZACIÓN ----
 
+# Cargar memorias a largo plazo
+memoria_largo_plazo = cargar_memoria_persistente()
+
+# Analizar contexto del proyecto al arranque
+try:
+    contexto_proyecto = analizar_proyecto(WORKING_DIRECTORY)
+except Exception as e:
+    contexto_proyecto = f"[No se pudo analizar el proyecto: {e}]"
+
+# Construir system prompt final con memorias + contexto del proyecto
+sys_prompt_final = (
+    CORTANA_SYSTEM_PROMPT
+    + "\n\n[MEMORIA A LARGO PLAZO DE SESIONES ANTERIORES]:\n" + memoria_largo_plazo
+    + "\n\n[CONTEXTO DEL PROYECTO ACTUAL]:\n" + contexto_proyecto
+)
+
+# Historial de conversación (memoria de sesión)
 _historial = [
     {"role": "system", "content": sys_prompt_final}
 ]
 
-# Cliente LLM (funciona con LM Studio, Ollama, OpenAI, etc.)
+# Cliente LLM (funciona con LM Studio, Ollama, OpenAI, DeepSeek, etc.)
 _cliente = OpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY)
 
 
 def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
     """
     Envía el texto al LLM y retorna la respuesta de Cortana.
+    
+    Incluye:
+    - Bucle de agente autónomo (hasta MAX_TOOL_CYCLES ciclos)
+    - Auto-compactación de contexto cuando se satura
+    - Tool Result Budget para truncar resultados viejos
+    - Recovery de max_tokens (continuación automática)
     
     Args:
         texto_usuario: Lo que dijo el usuario
@@ -40,7 +66,7 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
     """
     global _historial
 
-    # Agregar contexto extra si existe (resultado de acciones del sistema)
+    # Agregar contexto extra si existe
     mensaje_usuario = texto_usuario
     if contexto_sistema:
         mensaje_usuario = f"{texto_usuario}\n[Contexto del sistema: {contexto_sistema}]"
@@ -49,70 +75,143 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
 
     CortanaState.is_thinking = True
     CortanaState.status_text = "Pensando..."
+    CortanaState.tool_cycle = 0
 
     try:
+        # ---- AUTO-COMPACT PRE-TURNO ----
+        # Si el historial está muy lleno, compactarlo antes de enviar
+        if necesita_compactar(_historial):
+            print("[Cortana-Brain] ⚡ Contexto saturado — compactando...")
+            CortanaState.status_text = "Compactando contexto..."
+            _historial = compactar_historial(_historial)
+            CortanaState.compact_count += 1
+
+        # ---- TOOL RESULT BUDGET ----
+        # Truncar resultados viejos de herramientas si exceden el budget
+        _historial = truncar_resultados_herramientas(_historial, TOOL_RESULT_BUDGET)
+
+        # Actualizar estimación de tokens
+        CortanaState.estimated_tokens = estimar_tokens(_historial)
+
         # ---- BUCLE DE AGENTE AUTÓNOMO ----
-        # El LLM puede pedir invocar herramientas varias veces antes de contestarle al usuario.
-        for _ in range(5):  # Máximo 5 saltos automatizados de herramientas
+        # El LLM puede invocar herramientas hasta MAX_TOOL_CYCLES veces
+        for ciclo in range(MAX_TOOL_CYCLES):
+            CortanaState.tool_cycle = ciclo
+
             respuesta_llm = _cliente.chat.completions.create(
                 model=LLM_MODEL,
                 messages=_historial,
                 temperature=0.7,
-                max_tokens=2000,
-                tools=AGENT_TOOLS,           # Le enseñamos las herramientas
-                tool_choice="auto",          # El LLM decide si las usa o no
+                max_tokens=4096,
+                tools=AGENT_TOOLS,
+                tool_choice="auto",
             )
-            
-            # Obtener los datos del mensaje
+
             mensaje = respuesta_llm.choices[0].message
-            _historial.append(mensaje) # Lo guardamos en el historial del LLM
-            
-            # 1. ¿El LLM pidió invocar HERRAMIENTAS en este turno?
+            finish_reason = respuesta_llm.choices[0].finish_reason
+            _historial.append(mensaje)
+
+            # 1. ¿El LLM pidió invocar HERRAMIENTAS?
             if mensaje.tool_calls:
-                CortanaState.status_text = "Modificando..."
-                # Iterar sobre las solicitudes simultáneas que envió el LLM
+                CortanaState.status_text = "Ejecutando herramientas..."
+
                 for tool_call in mensaje.tool_calls:
-                    nombre_herramienta = tool_call.function.name
-                    argumentos = json.loads(tool_call.function.arguments)
-                    
-                    logger.debug(f"Ejecutando {nombre_herramienta} con args={argumentos}")
-                    
-                    # ---- MODO NÚCLEO ----
-                    # Aquí la IA ejecuta la acción física ABSOLUTA usando los scripts definidos
-                    resultado_accion = HERRAMIENTAS_EJECUTABLES[nombre_herramienta](**argumentos)
-                    
-                    # Le devolvemos el resultado al LLM inyectándolo en su cerebro y continuamos el bucle
+                    nombre = tool_call.function.name
+                    try:
+                        argumentos = json.loads(tool_call.function.arguments)
+                    except json.JSONDecodeError:
+                        argumentos = {}
+
+                    CortanaState.current_tool = nombre
+                    CortanaState.total_tools_used += 1
+                    logger.debug(f"Ejecutando {nombre} con args={argumentos}")
+                    print(f"  [{ciclo+1}/{MAX_TOOL_CYCLES}] 🔧 {nombre}")
+
+                    # ---- EJECUTAR LA HERRAMIENTA ----
+                    if nombre in HERRAMIENTAS_EJECUTABLES:
+                        try:
+                            resultado_accion = HERRAMIENTAS_EJECUTABLES[nombre](**argumentos)
+                        except TypeError as e:
+                            resultado_accion = f"[ERROR] Argumentos inválidos para {nombre}: {e}"
+                        except Exception as e:
+                            resultado_accion = f"[ERROR] Fallo en {nombre}: {e}"
+                    else:
+                        resultado_accion = f"[ERROR] Herramienta '{nombre}' no reconocida."
+
+                    # Devolver resultado al LLM
                     mensaje_tool_result = {
                         "role": "tool",
                         "tool_call_id": tool_call.id,
-                        "name": nombre_herramienta,
+                        "name": nombre,
                         "content": str(resultado_accion)
                     }
                     _historial.append(mensaje_tool_result)
-                # Volvemos al `for _ in range(5)` para que la IA lea lo que devolvió la consola.
+
+                CortanaState.current_tool = ""
+                CortanaState.status_text = "Pensando..."
+
+                # ---- AUTO-COMPACT MID-LOOP ----
+                # Verificar si necesitamos compactar durante el bucle
+                if necesita_compactar(_historial):
+                    print("[Cortana-Brain] ⚡ Compactación mid-loop...")
+                    _historial = compactar_historial(_historial)
+                    CortanaState.compact_count += 1
+
+                continue  # Volver al bucle para que el LLM procese los resultados
+
+            # 2. ¿Se cortó por max_tokens? → Recovery automático
+            if finish_reason == "length":
+                logger.info("Respuesta cortada por max_tokens — solicitando continuación")
+                _historial.append({
+                    "role": "user",
+                    "content": "[SISTEMA] Tu respuesta fue cortada. Continúa exactamente donde te quedaste."
+                })
                 continue
 
-            # 2. Si NO pide herramientas, significa que terminó y ya tiene la respuesta final
-            texto_final = mensaje.content.strip()
-            
-            # Limitar historial a 20 mensajes para no sobrecargar el contexto
-            if len(_historial) > 21:  
-                _historial = [_historial[0]] + _historial[-20:]
+            # 3. Si NO pidió herramientas ni fue cortado → Respuesta final
+            texto_final = (mensaje.content or "").strip()
 
-            logger.debug(f"Respuesta Final de Cortana: {texto_final}")
+            # Gestión del historial (mantener ventana deslizante)
+            if len(_historial) > 40:
+                _historial = [_historial[0]] + _historial[-35:]
+
+            logger.debug(f"Respuesta Final de Cortana: {texto_final[:100]}...")
             CortanaState.is_thinking = False
+            CortanaState.status_text = "Lista"
+            CortanaState.tool_cycle = 0
+            CortanaState.current_tool = ""
             return texto_final
+
+        # Si agotamos los ciclos sin respuesta final
+        CortanaState.is_thinking = False
+        CortanaState.status_text = "Lista"
+        return "He alcanzado el límite de operaciones para este turno. Por favor, repite tu solicitud para que continúe."
 
     except Exception as e:
         logger.error(f"Error en LLM/Bucle Agente: {e}")
         CortanaState.is_thinking = False
-        return f"Error en la invocación de herramientas, Jefe. Los sistemas devolvieron esta anomalía: {e}"
+        CortanaState.status_text = "Error"
+        CortanaState.current_tool = ""
+        return f"Error en los sistemas, Jefe. Anomalía detectada: {e}"
 
 
 def limpiar_historial():
     """Reinicia el historial de conversación, pero retiene la memoria base."""
     global _historial
     memoria_largo_plazo = cargar_memoria_persistente()
-    sys_prompt_final = CORTANA_SYSTEM_PROMPT + "\n\n[MEMORIA A LARGO PLAZO DE SESIONES ANTERIORES]:\n" + memoria_largo_plazo
+    
+    try:
+        contexto_proyecto = analizar_proyecto(WORKING_DIRECTORY)
+    except Exception:
+        contexto_proyecto = ""
+
+    sys_prompt_final = (
+        CORTANA_SYSTEM_PROMPT
+        + "\n\n[MEMORIA A LARGO PLAZO DE SESIONES ANTERIORES]:\n" + memoria_largo_plazo
+        + "\n\n[CONTEXTO DEL PROYECTO ACTUAL]:\n" + contexto_proyecto
+    )
     _historial = [{"role": "system", "content": sys_prompt_final}]
-    logger.info("Historial de conversación limpiado (Memoria persistente intacta).")
+    CortanaState.compact_count = 0
+    CortanaState.tool_cycle = 0
+    CortanaState.estimated_tokens = 0
+    logger.info("Historial limpiado (Memoria persistente y contexto de proyecto intactos).")

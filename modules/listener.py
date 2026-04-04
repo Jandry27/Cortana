@@ -3,7 +3,6 @@
 # Módulo de Escucha: Wake Word + Captura de Audio + STT Whisper
 # ============================================================
 
-import speech_recognition as sr
 import whisper
 import sounddevice as sd
 import scipy.io.wavfile as wav
@@ -11,6 +10,9 @@ import numpy as np
 import tempfile
 import os
 import logging
+import queue
+import threading
+import time
 from colorama import Fore, Style
 
 from config.settings import WAKE_WORD, WHISPER_MODEL
@@ -61,40 +63,83 @@ def escuchar_wake_word() -> bool:
     Escucha continuamente en fragmentos cortos buscando el wake word.
     Retorna True cuando detecta la palabra de activación.
     """
-    recognizer = sr.Recognizer()
-    recognizer.energy_threshold = 300
-    recognizer.dynamic_energy_threshold = True
-
-    with sr.Microphone(sample_rate=16000) as source:
-        recognizer.adjust_for_ambient_noise(source, duration=1)
-        print(f"{Fore.BLUE}[Cortana] En espera... (Di '{WAKE_WORD.upper()}' para activarme){Style.RESET_ALL}")
-        
-        # Resetear estado gráfico
-        CortanaState.is_listening = False
-        CortanaState.is_thinking = False
-        CortanaState.is_speaking = False
-        CortanaState.status_text = "En espera..."
-
-        while True:
-            try:
-                # Escucha hasta que haya silencio (frase corta)
-                audio = recognizer.listen(source, timeout=5, phrase_time_limit=3)
-
-                # Guardar en temporal y transcribir con Whisper
+    print(f"{Fore.BLUE}[Cortana] En espera... (Di '{WAKE_WORD.upper()}' para activarme){Style.RESET_ALL}")
+    
+    # Resetear estado gráfico
+    CortanaState.is_listening = False
+    CortanaState.is_thinking = False
+    CortanaState.is_speaking = False
+    CortanaState.status_text = "En espera..."
+    
+    # Configuración de audio
+    sample_rate = 16000
+    chunk_duration = 3  # segundos por fragmento
+    silence_threshold = 0.01  # umbral de silencio
+    
+    while True:
+        try:
+            print(f"{Fore.CYAN}[Cortana] Escuchando fragmento de {chunk_duration}s...{Style.RESET_ALL}")
+            
+            # Grabar fragmento de audio
+            audio_data = sd.rec(
+                int(chunk_duration * sample_rate),
+                samplerate=sample_rate,
+                channels=1,
+                dtype="int16"
+            )
+            sd.wait()  # Esperar a que termine la grabación
+            
+            # Calcular energía del audio
+            audio_energy = np.mean(np.abs(audio_data))
+            
+            # Si hay suficiente energía (no es silencio), procesar
+            if audio_energy > silence_threshold:
+                print(f"{Fore.YELLOW}[Cortana] Audio detectado (energía: {audio_energy:.4f})...{Style.RESET_ALL}")
+                
+                # Guardar en archivo temporal
                 with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-                    f.write(audio.get_wav_data())
+                    wav.write(f.name, sample_rate, audio_data)
                     ruta = f.name
-
+                
+                # Transcribir
                 texto = _transcribir(ruta)
-
-                if WAKE_WORD in texto:
-                    print(f"{Fore.GREEN}[Cortana] ¡Wake word detectado! Estoy atenta, Jefe.{Style.RESET_ALL}")
+                os.unlink(ruta)  # Borrar archivo temporal
+                
+                print(f"{Fore.WHITE}[Cortana] Transcripción: '{texto}'{Style.RESET_ALL}")
+                
+                # Verificar wake word (búsqueda flexible)
+                texto_lower = texto.lower()
+                
+                # Buscar variaciones de "cortana"
+                wake_variations = [
+                    WAKE_WORD,
+                    WAKE_WORD + " prendete",
+                    WAKE_WORD + " prendete",
+                    WAKE_WORD + " prende",
+                    "oye " + WAKE_WORD,
+                    "hola " + WAKE_WORD
+                ]
+                
+                for variation in wake_variations:
+                    if variation in texto_lower:
+                        print(f"{Fore.GREEN}[Cortana] ¡Wake word detectado! ('{variation}' en '{texto}'){Style.RESET_ALL}")
+                        print(f"{Fore.GREEN}[Cortana] ¡Estoy atenta, Jefe!{Style.RESET_ALL}")
+                        return True
+                
+                # También buscar solo la palabra "cortana" en cualquier posición
+                if WAKE_WORD in texto_lower:
+                    print(f"{Fore.GREEN}[Cortana] ¡Wake word detectado! ('{WAKE_WORD}' en '{texto}'){Style.RESET_ALL}")
+                    print(f"{Fore.GREEN}[Cortana] ¡Estoy atenta, Jefe!{Style.RESET_ALL}")
                     return True
-
-            except sr.WaitTimeoutError:
-                pass  # Sin audio, seguir esperando
-            except Exception as e:
-                logger.warning(f"Error en wake word listener: {e}")
+            else:
+                # Silencio, continuar escuchando
+                pass
+                
+        except KeyboardInterrupt:
+            raise
+        except Exception as e:
+            logger.warning(f"Error en wake word listener: {e}")
+            time.sleep(0.5)  # Pequeña pausa antes de reintentar
 
 
 def escuchar_comando() -> str:
@@ -102,21 +147,42 @@ def escuchar_comando() -> str:
     Después de detectar el wake word, graba y transcribe el comando completo.
     Retorna el texto del comando.
     """
-    recognizer = sr.Recognizer()
-
-    with sr.Microphone(sample_rate=16000) as source:
-        print(f"{Fore.YELLOW}[Cortana] Esperando tu orden, Jefe...{Style.RESET_ALL}")
-        CortanaState.is_listening = True
-        CortanaState.status_text = "Escuchando..."
-        recognizer.adjust_for_ambient_noise(source, duration=0.5)
-        audio = recognizer.listen(source, timeout=10, phrase_time_limit=15)
-
-    CortanaState.is_listening = False
-
-    with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
-        f.write(audio.get_wav_data())
-        ruta = f.name
-
-    texto = _transcribir(ruta)
-    print(f"{Fore.WHITE}[Tú] {texto}{Style.RESET_ALL}")
-    return texto
+    print(f"{Fore.YELLOW}[Cortana] Esperando tu orden, Jefe...{Style.RESET_ALL}")
+    CortanaState.is_listening = True
+    CortanaState.status_text = "Escuchando..."
+    
+    # Configuración de audio
+    sample_rate = 16000
+    command_duration = 10  # segundos para el comando completo
+    silence_threshold = 0.005  # umbral más bajo para comandos
+    
+    try:
+        print(f"{Fore.CYAN}[Cortana] Escuchando comando (hasta {command_duration}s)...{Style.RESET_ALL}")
+        
+        # Grabar audio del comando
+        audio_data = sd.rec(
+            int(command_duration * sample_rate),
+            samplerate=sample_rate,
+            channels=1,
+            dtype="int16"
+        )
+        sd.wait()  # Esperar a que termine la grabación
+        
+        CortanaState.is_listening = False
+        
+        # Guardar en archivo temporal
+        with tempfile.NamedTemporaryFile(suffix=".wav", delete=False) as f:
+            wav.write(f.name, sample_rate, audio_data)
+            ruta = f.name
+        
+        # Transcribir
+        texto = _transcribir(ruta)
+        os.unlink(ruta)  # Borrar archivo temporal
+        
+        print(f"{Fore.WHITE}[Tú] {texto}{Style.RESET_ALL}")
+        return texto
+        
+    except Exception as e:
+        CortanaState.is_listening = False
+        logger.error(f"Error al escuchar comando: {e}")
+        return ""

@@ -1,13 +1,16 @@
 # ============================================================
-# CORTANA JARVIS - main.py  (v2.0 - Integración Jarvis Engine)
+# CORTANA JARVIS - main.py  (v2.0 - Claurst Integration)
 # Asistente virtual con personalidad de Cortana (Halo)
-# Motor de 150+ plugins de Jarvis + LLM + Voz edge-tts + STT Whisper
+# 19 herramientas de programación + LLM + Interfaz Web Futurista
+# Multiplataforma: macOS / Windows / Linux
 # ============================================================
 
 import logging
 import sys
 import os
 import threading
+import webbrowser
+import time
 from colorama import init, Fore, Style
 from rich.console import Console
 from rich.panel import Panel
@@ -26,123 +29,85 @@ logging.basicConfig(
     ]
 )
 
-# ---- Módulos de Cortana ----
-from modules.voice import hablar
+# ---- Módulos de Cortana (core — siempre disponibles) ----
 from modules.brain import pensar, limpiar_historial
 from modules.hands import detectar_intencion
-from modules.jarvis_bridge import JarvisBridge
+from modules.state import CortanaState
+from modules.dream import dream_background
 
-# ---- Motor de Jarvis ----
-jarvis = JarvisBridge(voice_func=hablar)
+# ---- Módulos opcionales ----
+# Voz (requiere edge-tts + pygame)
+try:
+    from modules.voice import hablar
+    VOZ_DISPONIBLE = True
+except ImportError as e:
+    logging.warning(f"Módulo de voz no disponible: {e}")
+    VOZ_DISPONIBLE = False
+    def hablar(texto, **kwargs):
+        pass
+
+# Jarvis Engine (plugins opcionales)
+try:
+    from modules.jarvis_bridge import JarvisBridge
+    jarvis = JarvisBridge(voice_func=hablar)
+    JARVIS_DISPONIBLE = True
+except ImportError as e:
+    logging.warning(f"Jarvis Engine no disponible: {e}")
+    JARVIS_DISPONIBLE = False
+    jarvis = None
 
 
 # ============================================================
 # MAPA DE FRASES → PLUGINS DE JARVIS
-# Cortana detecta la intención y llama al plugin correcto
 # ============================================================
 JARVIS_INTENCIONES = {
-    # Clima
     "clima":              ("weather", ""),
     "tiempo en":          ("forecast", ""),
     "pronóstico":         ("forecast", ""),
-    # Wikipedia
     "busca en wikipedia": ("wiki_summary", ""),
     "qué es":             ("wiki", ""),
     "wikipedia":          ("wiki", ""),
-    "resumen de":         ("wiki_summary", ""),
-    # Noticias
     "noticias":           ("news", ""),
-    # Chiste
     "cuéntame un chiste": ("joke", ""),
-    "dime un chiste":     ("joke", ""),
     "chiste":             ("dadjoke", ""),
-    # Crypto
     "precio de bitcoin":  ("cryptotracker", "bitcoin"),
-    "precio de ethereum": ("cryptotracker", "ethereum"),
     "crypto":             ("cryptotracker", ""),
-    # Calculadora
     "calcula ":           ("calculate", ""),
     "cuánto es":          ("evaluate", ""),
-    # Hora
     "qué hora es":        ("clock", ""),
-    "hora actual":        ("clock", ""),
-    # IP
     "mi ip":              ("ip", ""),
-    "dirección ip":       ("ip", ""),
-    # BMI
-    "calcula mi bmi":     ("bmi", ""),
-    "índice de masa":     ("bmi", ""),
-    # Traductor
     "traduce":            ("tell", ""),
-    # Velocidad internet
     "velocidad de internet": ("speedtest", ""),
-    "test de velocidad":  ("speedtest", ""),
-    # Batería
     "batería":            ("battery", ""),
-    "nivel de batería":   ("battery", ""),
-    # Datos de país
-    "información de":     ("countryinfo", ""),
-    # Tareas
-    "mis tareas":         ("tasks", ""),
-    "agregar tarea":      ("tasks", ""),
-    # Contraseña
     "genera contraseña":  ("generate", "password"),
-    "contraseña aleatoria": ("generate", "password"),
-    # Dado
-    "tira el dado":       ("coin", ""),
-    "lanza el dado":      ("coin", ""),
-    # Dato aleatorio
     "dato curioso":       ("fact", ""),
-    "dime algo curioso":  ("fact", ""),
-    # Código QR
     "genera un qr":       ("qr", ""),
-    "código qr":          ("qr", ""),
-    # Informacion sistema
-    "informacion del sistema": ("systeminfo", ""),
     "info del sistema":   ("systeminfo", ""),
-    # Numero pi
-    "dígitos de pi":     ("pi", ""),
-    # Wikipedia busqueda directa
-    "busca wikipedia":   ("wiki", ""),
-    # Hackernews
     "hacker news":        ("readhn", ""),
-    "noticias de tecnología": ("readhn", ""),
-    # Motivacion
     "motívame":           ("motivate", ""),
-    "necesito motivación": ("motivate", ""),
-    # Cita
     "frase del día":     ("quote", ""),
-    "dime una frase":     ("quote", ""),
-    # Trivia
     "trivia":             ("trivia", ""),
-    "pregúntame algo":   ("trivia", ""),
-    # Stock
-    "precio de accion":  ("stock", ""),
     "cotización":        ("stock", ""),
 }
 
 
-def detectar_plugin_jarvis(texto: str) -> tuple[bool, str, str]:
-    """
-    Busca si el texto coincide con un plugin de Jarvis.
-    Returns: (encontrado, nombre_plugin, args)
-    """
+def detectar_plugin_jarvis(texto: str) -> tuple:
+    if not JARVIS_DISPONIBLE:
+        return False, "", ""
     texto_lower = texto.lower()
     for frase, (plugin_name, args) in JARVIS_INTENCIONES.items():
         if frase in texto_lower:
-            # Extraer argumentos del texto (lo que sigue después de la frase clave)
             arg_extraido = texto_lower.replace(frase, "").strip()
-            final_args = arg_extraido if arg_extraido else args
-            return True, plugin_name, final_args
+            return True, plugin_name, arg_extraido if arg_extraido else args
     return False, "", ""
 
 
 def mostrar_banner():
     console.print(Panel.fit(
         "[bold cyan]C O R T A N A[/bold cyan]\n"
-        "[dim]Asistente Virtual Inteligente — v2.0[/dim]\n"
-        "[dim cyan]Motor: Jarvis Engine + LLM + Whisper STT + edge-tts[/dim cyan]\n"
-        "[dim]Modo texto: escribe tu orden | Modo voz: di 'CORTANA'[/dim]",
+        "[dim]Asistente Virtual Inteligente — v2.0 (Claurst Edition)[/dim]\n"
+        "[dim cyan]Motor: 19 Tools + LLM Agent + Auto-Compact + Dream System[/dim cyan]\n"
+        "[dim]--web (default) | --texto (terminal) | --voz (micrófono)[/dim]",
         border_style="cyan",
         title="[bold magenta]HALO UNSC AI[/bold magenta]"
     ))
@@ -150,79 +115,56 @@ def mostrar_banner():
 
 
 def mostrar_ayuda():
-    """Muestra tabla de habilidades disponibles."""
-    table = Table(title="[cyan]Habilidades de Cortana[/cyan]", border_style="cyan")
+    table = Table(title="[cyan]Habilidades de Cortana v2.0[/cyan]", border_style="cyan")
     table.add_column("Categoría", style="magenta")
-    table.add_column("Ejemplos de órdenes", style="white")
-
-    table.add_row("🌤 Clima",         "clima | pronóstico | tiempo en Quito")
-    table.add_row("📖 Wikipedia",     "qué es Python | resumen de Halo | wikipedia Einstein")
-    table.add_row("📰 Noticias",      "noticias")
-    table.add_row("😂 Chistes",       "cuéntame un chiste | dime un chiste")
-    table.add_row("₿ Crypto",         "precio de bitcoin | crypto")
-    table.add_row("🔢 Calculadora",   "calcula 25 * 4 | cuánto es 100/3")
-    table.add_row("🕐 Hora",          "qué hora es")
-    table.add_row("🌐 IP / Red",      "mi ip | velocidad de internet")
-    table.add_row("🏥 Salud",         "calcula mi bmi")
-    table.add_row("🌍 Traductor",     "traduce Hello al español")
-    table.add_row("🔐 Contraseñas",   "genera contraseña | contraseña aleatoria")
-    table.add_row("🎲 Dados",         "tira el dado")
-    table.add_row("💡 Curiosidades",  "dato curioso | dime algo curioso")
-    table.add_row("🖥 Sistema",       "abre Chrome | uso de ram | espacio en disco")
-    table.add_row("📱 QR",           "genera un qr")
-    table.add_row("🤖 Libre (LLM)",  "Cualquier pregunta general")
-    table.add_row("🔄 Comandos",      "ayuda | plugins | olvida todo | salir")
-
+    table.add_column("Ejemplos", style="white")
+    table.add_row("💻 Programación",    "escribe código, crea archivos, edita funciones")
+    table.add_row("🔧 Terminal",        "ejecuta comandos, instala dependencias, git")
+    table.add_row("🔍 Búsqueda",        "grep en código, glob archivos, buscar en web")
+    table.add_row("📂 Archivos",        "lee, crea, edita archivos con precisión quirúrgica")
+    table.add_row("🌐 Web",             "busca en internet, descarga URLs, documentación")
+    table.add_row("⚙️ Background",      "lanza tareas largas, servidores, compilaciones")
+    table.add_row("🤖 Multi-agente",    "lanza workers paralelos para tareas complejas")
+    table.add_row("🧠 Memoria",         "recuerda preferencias y contexto entre sesiones")
+    table.add_row("🖥 Sistema",         "abre apps, uso de RAM/CPU/disco, carpetas")
+    table.add_row("🔄 Comandos",        "ayuda | plugins | olvida todo | salir")
     console.print(table)
     print()
 
 
-def listar_plugins():
-    """Muestra todos los plugins disponibles de Jarvis."""
-    plugins = jarvis.listar_plugins()
-    console.print(f"\n[cyan]Plugins disponibles de Jarvis ({len(plugins)} total):[/cyan]")
-    cols = 4
-    for i in range(0, len(plugins), cols):
-        fila = plugins[i:i+cols]
-        print("  " + "  |  ".join(f"{p:<22}" for p in fila))
-    print()
-
-
 def procesar_texto(texto: str):
-    """
-    Pipeline de procesamiento de un comando:
-    1. Comandos especiales (ayuda, plugins, salir...)
-    2. Habilidades del sistema operativo (manos)
-    3. Plugins de Jarvis (habilidades extendidas)
-    4. LLM (cerebro — todo lo demás)
-    """
+    """Pipeline de procesamiento para modo texto."""
     if not texto.strip():
         return True
 
     texto_lower = texto.lower().strip()
 
-    # ---- Comandos internos ----
     if texto_lower in ["salir", "exit", "quit", "apágate", "hasta luego"]:
+        dream_background()
         hablar("Entrando en modo de espera. Cuídate, Jefe.")
         print(f"{Fore.CYAN}[Cortana] Hasta la próxima, Jefe.{Style.RESET_ALL}")
-        return False  # Señal de salida
+        CortanaState.session_count += 1
+        return False
 
-    if texto_lower in ["ayuda", "help", "qué puedes hacer", "que puedes hacer"]:
+    if texto_lower in ["ayuda", "help"]:
         mostrar_ayuda()
-        hablar("Muéstro en pantalla mis habilidades, Jefe.")
         return True
 
-    if texto_lower in ["plugins", "lista de plugins", "habilidades jarvis"]:
-        listar_plugins()
-        hablar("Lista de plugins mostrada en pantalla, Jefe.")
-        return True
-
-    if "olvida todo" in texto_lower or "reinicia conversación" in texto_lower:
+    if "olvida todo" in texto_lower:
         limpiar_historial()
-        hablar("Historial limpio, Jefe. Empezamos de cero.")
+        print(f"{Fore.CYAN}[Cortana] Historial limpio. Empezamos de cero.{Style.RESET_ALL}")
         return True
 
-    # ---- 1. Manos: control del SO ----
+    if texto_lower == "estado":
+        console.print(Panel(
+            f"[cyan]Herramientas usadas:[/cyan] {CortanaState.total_tools_used}\n"
+            f"[cyan]Tokens estimados:[/cyan] {CortanaState.estimated_tokens}\n"
+            f"[cyan]Compactaciones:[/cyan] {CortanaState.compact_count}",
+            title="[bold cyan]Estado[/bold cyan]", border_style="cyan"
+        ))
+        return True
+
+    # Manos (control del SO)
     ejecutado_so, resultado_so = detectar_intencion(texto)
     if ejecutado_so:
         respuesta = pensar(texto, contexto_sistema=resultado_so)
@@ -230,19 +172,17 @@ def procesar_texto(texto: str):
         hablar(respuesta)
         return True
 
-    # ---- 2. Plugins de Jarvis ----
+    # Plugins de Jarvis
     encontrado, plugin_name, plugin_args = detectar_plugin_jarvis(texto)
     if encontrado:
         print(f"{Fore.MAGENTA}[Cortana] Activando módulo '{plugin_name}'...{Style.RESET_ALL}")
-        hablar(f"Activando módulo {plugin_name.replace('_', ' ')}, Jefe.")
         exito, error = jarvis.ejecutar(plugin_name, plugin_args)
         if not exito and error:
             respuesta = pensar(texto, contexto_sistema=f"Error en plugin: {error}")
             print(f"{Fore.CYAN}[Cortana] {respuesta}{Style.RESET_ALL}")
-            hablar(respuesta)
         return True
 
-    # ---- 3. LLM: cerebro general ----
+    # LLM cerebro agente
     respuesta = pensar(texto)
     print(f"{Fore.CYAN}[Cortana] {respuesta}{Style.RESET_ALL}")
     hablar(respuesta)
@@ -256,43 +196,70 @@ def procesar_texto(texto: str):
 def modo_texto():
     """Modo interactivo por teclado."""
     console.print("[bold green]✓ MODO TEXTO ACTIVO[/bold green] — Escribe tu orden (o 'ayuda')\n")
-    hablar("Cortana en línea. Listo para recibir órdenes, Jefe.")
-
     while True:
         try:
             texto = input(f"{Fore.WHITE}[Jefe] {Style.RESET_ALL}").strip()
-            continuar = procesar_texto(texto)
-            if not continuar:
+            if not procesar_texto(texto):
                 break
         except KeyboardInterrupt:
             print()
-            hablar("Sesión interrumpida. Hasta pronto, Jefe.")
+            dream_background()
+            print(f"{Fore.CYAN}[Cortana] Sesión interrumpida. Hasta pronto.{Style.RESET_ALL}")
             break
         except EOFError:
             break
 
 
 def modo_voz():
-    """Modo principal con wake word y reconocimiento de voz."""
-    from modules.listener import escuchar_wake_word, escuchar_comando
+    """Modo con wake word y reconocimiento de voz."""
+    try:
+        from modules.listener import escuchar_wake_word, escuchar_comando
+    except ImportError as e:
+        console.print(f"[red]Modo voz no disponible: {e}[/red]")
+        console.print("[yellow]Iniciando modo texto...[/yellow]\n")
+        modo_texto()
+        return
 
-    console.print("[bold green]✓ MODO VOZ ACTIVO[/bold green] — Di 'CORTANA' para activarme\n")
+    console.print("[bold green]✓ MODO VOZ ACTIVO[/bold green] — Di 'CORTANA'\n")
     hablar("Cortana en línea. Di mi nombre para activarme, Jefe.")
-
     while True:
         try:
             escuchar_wake_word()
             texto_comando = escuchar_comando()
             if texto_comando:
-                continuar = procesar_texto(texto_comando)
-                if not continuar:
+                if not procesar_texto(texto_comando):
                     break
         except KeyboardInterrupt:
-            print(f"\n{Fore.CYAN}[Cortana] Hasta pronto, Jefe.{Style.RESET_ALL}")
-            hablar("Hasta pronto, Jefe.")
+            print(f"\n{Fore.CYAN}[Cortana] Hasta pronto.{Style.RESET_ALL}")
             break
         except Exception as e:
-            logging.error(f"Error en loop de voz: {e}")
+            logging.error(f"Error en voz: {e}")
+
+
+def modo_web(port=5000):
+    """Modo interfaz web futurista."""
+    from modules.web_server import arrancar_web, set_brain_func
+
+    # Inyectar la función pensar y hablar al servidor web
+    def pensar_y_hablar(texto):
+        respuesta = pensar(texto)
+        if VOZ_DISPONIBLE:
+            threading.Thread(target=hablar, args=(respuesta,), daemon=True).start()
+        return respuesta
+        
+    set_brain_func(pensar_y_hablar)
+
+    console.print(f"[bold green]✓ MODO WEB ACTIVO[/bold green] — Interfaz en [cyan]http://localhost:{port}[/cyan]\n")
+
+    # Abrir navegador después de un breve delay
+    def _abrir_navegador():
+        time.sleep(1.5)
+        webbrowser.open(f"http://localhost:{port}")
+
+    threading.Thread(target=_abrir_navegador, daemon=True).start()
+
+    # Arrancar servidor Flask (bloquea este hilo)
+    arrancar_web(host="0.0.0.0", port=port)
 
 
 # ============================================================
@@ -301,46 +268,57 @@ def modo_voz():
 if __name__ == "__main__":
     mostrar_banner()
 
-    # Precargar plugins de Jarvis en background
-    console.print("[dim]Cargando motor de plugins... (C.O.R.A)[/dim]")
-    jarvis._cargar_plugins()
-    n_plugins = len(jarvis._plugins)
-    console.print(f"[green]✓ {n_plugins} plugins de Jarvis asimilados[/green]")
-    console.print(f"[dim]Tip: Usando modelo DeepSeek + Oídos Whisper[/dim]\n")
+    import platform
+    console.print(f"[dim]Sistema: {platform.system()} {platform.release()} | Python {platform.python_version()}[/dim]")
 
-    # Arrancar Telegram Bot (hilo separado)
-    from modules.telegram_bot import arrancar_telegram
-    telegram_thread = threading.Thread(target=arrancar_telegram, args=(procesar_texto,), daemon=True)
-    telegram_thread.start()
-
-    # Arrancar KAIROS/Dream System Daemon (hilo separado)
-    def _iniciar_daemon_sueno():
-        import time
-        from modules.dream import run_auto_dream
-        from modules.state import CortanaState
-        while True:
-            time.sleep(60) # Cada 60 segundos verifica
-            if not CortanaState.is_thinking: 
-                try: 
-                    run_auto_dream()
-                except Exception: 
-                    pass
-            time.sleep(240) # Si verificó o soñó, descansa 4 mins antes de sondear
-            
-    sueno_thread = threading.Thread(target=_iniciar_daemon_sueno, daemon=True)
-    sueno_thread.start()
-
-    # Selección de modo por argumento y arrancar Hilo de Inteligencia
-    if len(sys.argv) > 1 and sys.argv[1] == "--texto":
-        cerebro_thread = threading.Thread(target=modo_texto, daemon=True)
-        cerebro_thread.start()
+    # Cargar plugins de Jarvis
+    if JARVIS_DISPONIBLE:
+        console.print("[dim]Cargando motor de plugins Jarvis...[/dim]")
+        jarvis._cargar_plugins()
+        console.print(f"[green]✓ {len(jarvis._plugins)} plugins Jarvis asimilados[/green]")
     else:
-        console.print(f"[dim cyan]Tip: Usa 'python main.py --texto' para hablar sin micrófono[/dim cyan]\n")
-        cerebro_thread = threading.Thread(target=modo_voz, daemon=True)
-        cerebro_thread.start()
+        console.print("[yellow]⚠ Motor Jarvis no disponible[/yellow]")
 
-    # Arrancar Interfaz Gráfica Visual (hilo principal requerido por Pygame)
-    from modules.gui import CortanaGUI
-    print(f"{Fore.CYAN}[Sistema] Arrancando interfaz táctica C.O.R.A...{Style.RESET_ALL}")
-    gui = CortanaGUI()
-    gui.run()
+    console.print(f"[green]✓ 19 herramientas de programación cargadas (Claurst Edition)[/green]")
+    console.print(f"[dim]Modelo: DeepSeek | Auto-Compact: On | Dream System: On[/dim]\n")
+
+    # Telegram Bot (hilo separado)
+    try:
+        from modules.telegram_bot import arrancar_telegram
+        telegram_thread = threading.Thread(target=arrancar_telegram, args=(procesar_texto,), daemon=True)
+        telegram_thread.start()
+        console.print("[green]✓ Telegram Bot arrancado[/green]")
+    except Exception as e:
+        console.print(f"[yellow]⚠ Telegram: {e}[/yellow]")
+
+    # Dream System Daemon
+    def _daemon_sueno():
+        import time as t
+        from modules.dream import run_auto_dream
+        while True:
+            t.sleep(120)
+            if not CortanaState.is_thinking and not CortanaState.is_dreaming:
+                try:
+                    run_auto_dream()
+                except Exception:
+                    pass
+            t.sleep(300)
+
+    threading.Thread(target=_daemon_sueno, daemon=True).start()
+    CortanaState.session_count += 1
+
+    # Selección de modo
+    if "--texto" in sys.argv:
+        modo_texto()
+    elif "--voz" in sys.argv:
+        modo_voz()
+    else:
+        # Por defecto: modo web (interfaz futurista)
+        port = 5000
+        for arg in sys.argv[1:]:
+            if arg.startswith("--port="):
+                try:
+                    port = int(arg.split("=")[1])
+                except ValueError:
+                    pass
+        modo_web(port=port)

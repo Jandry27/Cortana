@@ -1,19 +1,22 @@
 # ============================================================
 # CORTANA JARVIS - modules/hands.py
 # Módulo de las Manos: Control del Sistema Operativo
+# v2.0 — Multiplataforma (macOS / Linux / Windows)
 # ============================================================
 
 import os
 import subprocess
 import logging
-import psutil
+import platform
 import webbrowser
 from pathlib import Path
 
 logger = logging.getLogger("cortana.hands")
 
+# Detectar SO
+_SISTEMA = platform.system()  # "Darwin" (macOS), "Linux", "Windows"
 
-# El mapa se construye despues de definir las funciones (ver _build_intenciones)
+# El mapa se construye despues de definir las funciones
 INTENCIONES: dict = {}
 
 
@@ -24,7 +27,8 @@ def _build_intenciones():
         "abre chrome":          lambda: abrir_app("chrome"),
         "abre google chrome":   lambda: abrir_app("chrome"),
         "abre firefox":         lambda: abrir_app("firefox"),
-        "abre edge":            lambda: abrir_app("msedge"),
+        "abre safari":          lambda: abrir_app("safari"),
+        "abre edge":            lambda: abrir_app("edge"),
         "abre descargas":       lambda: abrir_carpeta("downloads"),
         "abre documentos":      lambda: abrir_carpeta("documents"),
         "abre escritorio":      lambda: abrir_carpeta("desktop"),
@@ -32,19 +36,16 @@ def _build_intenciones():
         "abre música":          lambda: abrir_carpeta("music"),
         "abre el bloc de notas": lambda: abrir_app("notepad"),
         "abre notepad":          lambda: abrir_app("notepad"),
+        "abre terminal":         lambda: abrir_app("terminal"),
         "abre calculadora":      lambda: abrir_app("calc"),
         "abre la calculadora":   lambda: abrir_app("calc"),
         "abre el explorador":    lambda: abrir_carpeta(""),
-        "abre el administrador de tareas": lambda: abrir_app("taskmgr"),
-        "abre paint":            lambda: abrir_app("mspaint"),
-        "abre word":             lambda: abrir_app("winword"),
-        "abre excel":            lambda: abrir_app("excel"),
+        "abre finder":           lambda: abrir_carpeta(""),
         "busca en google":       buscar_google,
         "busca":                 buscar_google,
         "apaga el equipo":       lambda: apagar(accion="shutdown"),
         "apaga la computadora":  lambda: apagar(accion="shutdown"),
         "reinicia el equipo":    lambda: apagar(accion="restart"),
-        "cierra todo":           cerrar_todas_ventanas,
         "uso de cpu":            lambda: info_sistema("cpu"),
         "uso de memoria":        lambda: info_sistema("ram"),
         "uso de ram":            lambda: info_sistema("ram"),
@@ -52,7 +53,7 @@ def _build_intenciones():
     }
 
 
-def detectar_intencion(texto: str) -> tuple[bool, str]:
+def detectar_intencion(texto: str) -> tuple:
     """
     Analiza el texto y ejecuta la acción del sistema si corresponde.
 
@@ -67,9 +68,7 @@ def detectar_intencion(texto: str) -> tuple[bool, str]:
     for clave, funcion in INTENCIONES.items():
         if clave in texto_lower:
             try:
-                # Algunas funciones necesitan el texto completo como argumento
                 if funcion.__code__.co_argcount > 0 and clave in ["busca en google", "busca"]:
-                    # Extraer el término de búsqueda después de la palabra clave
                     termino = texto_lower.replace(clave, "").strip()
                     resultado = buscar_google(termino)
                 else:
@@ -83,33 +82,87 @@ def detectar_intencion(texto: str) -> tuple[bool, str]:
 
 
 # ============================================================
-# FUNCIONES DE ACCIÓN
+# FUNCIONES DE ACCIÓN — MULTIPLATAFORMA
 # ============================================================
 
+# Mapeo de nombres amigables a nombres de aplicaciones por SO
+_APP_MAP = {
+    "Darwin": {  # macOS
+        "chrome": "Google Chrome",
+        "firefox": "Firefox",
+        "safari": "Safari",
+        "edge": "Microsoft Edge",
+        "notepad": "TextEdit",
+        "calc": "Calculator",
+        "terminal": "Terminal",
+        "paint": "Preview",
+        "word": "Microsoft Word",
+        "excel": "Microsoft Excel",
+    },
+    "Windows": {
+        "chrome": "chrome",
+        "firefox": "firefox",
+        "edge": "msedge",
+        "notepad": "notepad",
+        "calc": "calc",
+        "terminal": "cmd",
+        "paint": "mspaint",
+        "word": "winword",
+        "excel": "excel",
+    },
+    "Linux": {
+        "chrome": "google-chrome",
+        "firefox": "firefox",
+        "notepad": "gedit",
+        "calc": "gnome-calculator",
+        "terminal": "gnome-terminal",
+    },
+}
+
+
 def abrir_app(nombre_app: str) -> str:
-    """Abre una aplicación por nombre."""
+    """Abre una aplicación por nombre (multiplataforma)."""
     try:
-        subprocess.Popen(nombre_app, shell=True)
-        return f"Aplicación '{nombre_app}' iniciada."
+        apps = _APP_MAP.get(_SISTEMA, _APP_MAP["Linux"])
+        app_real = apps.get(nombre_app, nombre_app)
+
+        if _SISTEMA == "Darwin":
+            subprocess.Popen(["open", "-a", app_real])
+        elif _SISTEMA == "Windows":
+            subprocess.Popen(app_real, shell=True)
+        else:  # Linux
+            subprocess.Popen([app_real])
+
+        return f"Aplicación '{app_real}' iniciada."
     except Exception as e:
         return f"No pude abrir '{nombre_app}': {e}"
 
 
 def abrir_carpeta(carpeta: str) -> str:
-    """Abre una carpeta del sistema en el Explorador."""
+    """Abre una carpeta del sistema (multiplataforma)."""
     rutas = {
         "downloads":  Path.home() / "Downloads",
         "documents":  Path.home() / "Documents",
         "desktop":    Path.home() / "Desktop",
         "pictures":   Path.home() / "Pictures",
         "music":      Path.home() / "Music",
-        "":           Path.home(),  # Carpeta home
+        "":           Path.home(),
     }
     ruta = rutas.get(carpeta, Path(carpeta))
-    if ruta.exists():
-        os.startfile(str(ruta))
+
+    if not ruta.exists():
+        return f"No encontré la carpeta '{carpeta}'."
+
+    try:
+        if _SISTEMA == "Darwin":
+            subprocess.Popen(["open", str(ruta)])
+        elif _SISTEMA == "Windows":
+            os.startfile(str(ruta))
+        else:
+            subprocess.Popen(["xdg-open", str(ruta)])
         return f"Carpeta '{ruta.name or 'inicio'}' abierta."
-    return f"No encontré la carpeta '{carpeta}'."
+    except Exception as e:
+        return f"Error abriendo carpeta: {e}"
 
 
 def buscar_google(termino: str) -> str:
@@ -122,25 +175,41 @@ def buscar_google(termino: str) -> str:
 
 
 def apagar(accion: str = "shutdown") -> str:
-    """Apaga o reinicia el equipo."""
-    if accion == "shutdown":
-        subprocess.run(["shutdown", "/s", "/t", "10"], shell=True)
-        return "El equipo se apagará en 10 segundos. Puedes cancelarlo con 'shutdown /a'."
-    elif accion == "restart":
-        subprocess.run(["shutdown", "/r", "/t", "10"], shell=True)
-        return "El equipo se reiniciará en 10 segundos."
+    """Apaga o reinicia el equipo (multiplataforma)."""
+    try:
+        if _SISTEMA == "Darwin":
+            if accion == "shutdown":
+                subprocess.run(["sudo", "shutdown", "-h", "+1"], check=False)
+                return "El Mac se apagará en 1 minuto. Cancela con 'sudo killall shutdown'."
+            elif accion == "restart":
+                subprocess.run(["sudo", "shutdown", "-r", "+1"], check=False)
+                return "El Mac se reiniciará en 1 minuto."
+        elif _SISTEMA == "Windows":
+            if accion == "shutdown":
+                subprocess.run(["shutdown", "/s", "/t", "10"], shell=True)
+                return "El equipo se apagará en 10 segundos. Cancela con 'shutdown /a'."
+            elif accion == "restart":
+                subprocess.run(["shutdown", "/r", "/t", "10"], shell=True)
+                return "El equipo se reiniciará en 10 segundos."
+        else:  # Linux
+            if accion == "shutdown":
+                subprocess.run(["shutdown", "+1"], check=False)
+                return "El sistema se apagará en 1 minuto."
+            elif accion == "restart":
+                subprocess.run(["reboot"], check=False)
+                return "El sistema se reiniciará."
+    except Exception as e:
+        return f"Error: {e}"
     return "Acción no reconocida."
 
 
-def cerrar_todas_ventanas() -> str:
-    """Minimiza todas las ventanas (Win+D)."""
-    import pyautogui
-    pyautogui.hotkey("win", "d")
-    return "Ventanas minimizadas."
-
-
 def info_sistema(tipo: str) -> str:
-    """Retorna información del estado del sistema."""
+    """Retorna información del estado del sistema (multiplataforma)."""
+    try:
+        import psutil
+    except ImportError:
+        return "Módulo psutil no disponible. Instala con: pip install psutil"
+
     if tipo == "cpu":
         uso = psutil.cpu_percent(interval=1)
         return f"Uso de CPU: {uso}%"
@@ -148,8 +217,10 @@ def info_sistema(tipo: str) -> str:
         mem = psutil.virtual_memory()
         return f"RAM: {mem.percent}% usada ({mem.used // (1024**2)} MB de {mem.total // (1024**2)} MB)"
     elif tipo == "disk":
-        disco = psutil.disk_usage("C:\\")
+        # Multiplataforma: usar "/" en Unix, "C:\\" en Windows
+        disk_path = "C:\\" if _SISTEMA == "Windows" else "/"
+        disco = psutil.disk_usage(disk_path)
         libre = disco.free // (1024**3)
         total = disco.total // (1024**3)
-        return f"Disco C: {libre} GB libres de {total} GB totales."
+        return f"Disco: {libre} GB libres de {total} GB totales."
     return "Tipo de información no reconocido."

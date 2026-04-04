@@ -8,9 +8,11 @@ import os
 import tempfile
 import logging
 from colorama import Fore, Style
-from config.settings import TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USER
-# Usamos el mismo transcriptor de Whisper para procesar audios de Telegram
-from modules.listener import _transcribir
+from config.settings import TELEGRAM_TOKEN as TELEGRAM_BOT_TOKEN, TELEGRAM_ALLOWED_USERS as TELEGRAM_ALLOWED_USER_LIST
+
+# Compatibilidad: extraer el primer usuario permitido como string para la verificación
+TELEGRAM_ALLOWED_USER = str(TELEGRAM_ALLOWED_USER_LIST[0]) if TELEGRAM_ALLOWED_USER_LIST else ""
+# Nota: el import de listener._transcribir se hace lazy dentro de recibe_audio()
 
 logger = logging.getLogger("cortana.telegram")
 
@@ -34,6 +36,8 @@ def arrancar_telegram(callback_procesar):
 
     try:
         bot = telebot.TeleBot(TELEGRAM_BOT_TOKEN)
+        # Validar token antes de iniciar polling
+        bot.get_me()
         print(f"{Fore.GREEN}[Cortana] Escaner de Telegram en línea. Lista para recibir mensajes.{Style.RESET_ALL}")
     except Exception as e:
         logger.error(f"Error conectando a Telegram: {e}")
@@ -79,6 +83,7 @@ def arrancar_telegram(callback_procesar):
             
             # Usar nuestro Whisper interno para entender el audio de Telegram
             bot.reply_to(message, "Traduciendo audio...")
+            from modules.listener import _transcribir
             texto_traducido = _transcribir(tmp.name)
             
             bot.reply_to(message, f"[{texto_traducido}]\nProcesando...")
@@ -91,5 +96,9 @@ def arrancar_telegram(callback_procesar):
         except Exception as e:
             bot.reply_to(message, f"Ups, falló la desencriptación del audio: {str(e)}")
 
-    # Iniciar polling ignorando errores de red para que no se caiga
-    bot.infinity_polling(timeout=10, long_polling_timeout=5)
+    # Iniciar polling con manejo de errores de autenticación
+    try:
+        bot.infinity_polling(timeout=10, long_polling_timeout=5)
+    except Exception as e:
+        logger.error(f"Telegram polling detenido: {e}")
+        print(f"{Fore.RED}[Telegram] Bot desconectado: {e}{Style.RESET_ALL}")
