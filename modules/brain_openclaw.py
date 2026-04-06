@@ -18,9 +18,16 @@ class OpenClawBrain:
     """Cerebro de Cortana usando Open Claw + Claude Sonnet 4.6"""
     
     def __init__(self, system_prompt: str):
-        self.system_prompt = system_prompt
+        # Inyectar herramientas disponibles y formato requerido
+        tools_desc = "\n\n[HERRAMIENTAS DISPONIBLES]\nTienes las siguientes herramientas:\n"
+        for tool in AGENT_TOOLS:
+            tools_desc += f"- {tool['function']['name']}: {tool['function']['description']}\n"
+            
+        tools_instructions = "\n\n[INSTRUCCIONES DE HERRAMIENTAS]\nPara usar una herramienta, DEBES usar EXACTAMENTE este formato en tu respuesta:\n[TOOL_CALL: nombre_herramienta, args: {\"arg1\": \"valor1\"}]\nEjemplo: [TOOL_CALL: ejecutar_shell, args: {\"comando\": \"ls -la\"}]\nNo inventes herramientas, solo usa las permitidas."
+        
+        self.system_prompt = system_prompt + tools_desc + tools_instructions
         self.client = get_openclaw_client()
-        self.historial = [{"role": "system", "content": system_prompt}]
+        self.historial = [{"role": "system", "content": self.system_prompt}]
         
     def _call_openclaw_api(self, messages: List[Dict[str, str]]) -> Dict[str, Any]:
         """Llamar a la API de Open Claw"""

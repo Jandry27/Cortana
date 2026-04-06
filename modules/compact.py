@@ -282,12 +282,13 @@ def compactar_historial(historial: list) -> list:
         """Busca el nombre de la herramienta a partir del tool_call_id en el historial."""
         for msg in historial_completo:
             if isinstance(msg, dict) and msg.get("role") == "assistant":
-                tool_calls = msg.get("tool_calls", [])
-                for tc in tool_calls:
-                    if tc.get("id") == tool_call_id:
-                        function = tc.get("function", {})
-                        return function.get("name", "herramienta")
-            elif hasattr(msg, 'role') and msg.role == "assistant" and hasattr(msg, 'tool_calls'):
+                tool_calls = msg.get("tool_calls")
+                if tool_calls:
+                    for tc in tool_calls:
+                        if tc.get("id") == tool_call_id:
+                            function = tc.get("function", {})
+                            return function.get("name", "herramienta")
+            elif hasattr(msg, 'role') and msg.role == "assistant" and getattr(msg, 'tool_calls', None):
                 for tc in msg.tool_calls:
                     if tc.id == tool_call_id:
                         return tc.function.name

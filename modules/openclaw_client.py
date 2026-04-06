@@ -24,8 +24,8 @@ class OpenClawClient:
     def health_check(self) -> bool:
         """Verificar si Open Claw está funcionando"""
         try:
-            response = self.session.get(f"{self.base_url}/health", timeout=5)
-            return response.status_code == 200 and response.json().get("ok", False)
+            response = self.session.get(f"{self.base_url}/v1/models", timeout=30)
+            return response.status_code == 200
         except Exception as e:
             logger.error(f"Error en health check: {e}")
             return False
@@ -67,9 +67,9 @@ class OpenClawClient:
         
         try:
             response = self.session.post(
-                f"{self.base_url}/api/v1/chat/completions",
+                f"{self.base_url}/v1/chat/completions",
                 json=payload,
-                timeout=30
+                timeout=120
             )
             
             if response.status_code == 200:
