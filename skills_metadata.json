@@ -1,0 +1,159 @@
+{
+  "repositorio": "anthropics/skills",
+  "url": "https://github.com/anthropics/skills.git",
+  "ultimo_commit": "98669c1",
+  "fecha_clonacion": "[fecha_actual]",
+  "ubicacion_local": "C:\\Users\\PC\\Desktop\\Cortana\\skills",
+  "total_skills": 17,
+  "skills": [
+    {
+      "nombre": "algorithmic-art",
+      "descripcion": "Creación de arte algorítmico usando patrones matemáticos",
+      "tamano_skill_md": 20173,
+      "licencia": "Apache 2.0",
+      "carpetas": ["templates/"]
+    },
+    {
+      "nombre": "brand-guidelines",
+      "descripcion": "Aplicación de guías de marca corporativas",
+      "tamano_skill_md": 2308,
+      "licencia": "Apache 2.0",
+      "carpetas": []
+    },
+    {
+      "nombre": "canvas-design",
+      "descripcion": "Diseño gráfico en canvas con fuentes personalizadas",
+      "tamano_skill_md": 12068,
+      "licencia": "Apache 2.0",
+      "carpetas": ["canvas-fonts/"]
+    },
+    {
+      "nombre": "claude-api",
+      "descripcion": "Implementaciones de API de Claude en múltiples lenguajes",
+      "tamano_skill_md": 20810,
+      "licencia": "Apache 2.0",
+      "carpetas": ["csharp/", "curl/", "go/", "java/", "php/", "python/", "ruby/", "shared/", "typescript/"]
+    },
+    {
+      "nombre": "doc-coauthoring",
+      "descripcion": "Coautoría colaborativa de documentos",
+      "tamano_skill_md": 16190,
+      "licencia": null,
+      "carpetas": []
+    },
+    {
+      "nombre": "docx",
+      "descripcion": "Manipulación avanzada de documentos Word",
+      "tamano_skill_md": 20674,
+      "licencia": "específica docx",
+      "carpetas": ["scripts/"]
+    },
+    {
+      "nombre": "frontend-design",
+      "descripcion": "Diseño y prototipado frontend",
+      "tamano_skill_md": 4482,
+      "licencia": "Apache 2.0",
+      "carpetas": []
+    },
+    {
+      "nombre": "internal-comms",
+      "descripcion": "Creación de comunicaciones internas",
+      "tamano_skill_md": 1543,
+      "licencia": "Apache 2.0",
+      "carpetas": ["examples/"]
+    },
+    {
+      "nombre": "mcp-builder",
+      "descripcion": "Construcción de servidores MCP (Model Context Protocol)",
+      "tamano_skill_md": 9328,
+      "licencia": "Apache 2.0",
+      "carpetas": ["reference/", "scripts/"]
+    },
+    {
+      "nombre": "pdf",
+      "descripcion": "Manipulación y análisis de PDFs",
+      "tamano_skill_md": 8386,
+      "licencia": "específica pdf",
+      "carpetas": ["scripts/"],
+      "archivos_adicionales": ["forms.md", "reference.md"]
+    },
+    {
+      "nombre": "pptx",
+      "descripcion": "Creación y edición de presentaciones PowerPoint",
+      "tamano_skill_md": 9414,
+      "licencia": "específica pptx",
+      "carpetas": ["scripts/"],
+      "archivos_adicionales": ["editing.md", "pptxgenjs.md"]
+    },
+    {
+      "nombre": "skill-creator",
+      "descripcion": "Creación de skills personalizados",
+      "tamano_skill_md": 33653,
+      "licencia": "Apache 2.0",
+      "carpetas": ["agents/", "assets/", "eval-viewer/", "references/", "scripts/"]
+    },
+    {
+      "nombre": "slack-gif-creator",
+      "descripcion": "Creación de GIFs para Slack",
+      "tamano_skill_md": 8095,
+      "licencia": "Apache 2.0",
+      "carpetas": ["core/"],
+      "archivos_adicionales": ["requirements.txt"]
+    },
+    {
+      "nombre": "theme-factory",
+      "descripcion": "Creación de temas visuales",
+      "tamano_skill_md": 3183,
+      "licencia": "Apache 2.0",
+      "carpetas": ["themes/"],
+      "archivos_adicionales": ["theme-showcase.pdf"]
+    },
+    {
+      "nombre": "web-artifacts-builder",
+      "descripcion": "Construcción de artefactos web",
+      "tamano_skill_md": 3160,
+      "licencia": "Apache 2.0",
+      "carpetas": ["scripts/"]
+    },
+    {
+      "nombre": "webapp-testing",
+      "descripcion": "Testing de aplicaciones web",
+      "tamano_skill_md": 4008,
+      "licencia": "Apache 2.0",
+      "carpetas": ["examples/", "scripts/"]
+    },
+    {
+      "nombre": "xlsx",
+      "descripcion": "Manipulación de hojas de cálculo Excel",
+      "tamano_skill_md": 11754,
+      "licencia": "específica xlsx",
+      "carpetas": ["scripts/"]
+    }
+  ],
+  "archivos_raiz": [
+    "README.md",
+    "THIRD_PARTY_NOTICES.md",
+    ".gitignore"
+  ],
+  "carpetas_especiales": [
+    {
+      "nombre": "spec",
+      "descripcion": "Especificación Agent Skills",
+      "archivos": ["agent-skills-spec.md"]
+    },
+    {
+      "nombre": "template",
+      "descripcion": "Plantilla para nuevos skills",
+      "archivos": ["SKILL.md"]
+    }
+  ],
+  "estadisticas": {
+    "total_archivos_md": 72,
+    "total_archivos_python": 72,
+    "skills_con_scripts": 9,
+    "skills_con_ejemplos": 3,
+    "skills_mas_grandes": ["skill-creator", "claude-api", "docx"],
+    "skills_mas_pequenos": ["internal-comms", "brand-guidelines", "web-artifacts-builder"]
+  },
+  "notas": "Repositorio completamente clonado y documentado. Listo para integración futura con Cortana."
+}
