@@ -58,6 +58,8 @@ def _get_base_dir():
     """Retorna el directorio base de Cortana (multiplataforma)."""
     return os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
+WORKING_DIRECTORY = _get_base_dir()
+
 
 # ============================================================
 # 1. EJECUTAR SHELL (Bash / Zsh / PowerShell)
@@ -830,6 +832,166 @@ def info_proyecto(ruta: str = None) -> str:
 
 
 # ============================================================
+# 20. CONTROLAR UI (Automatización de ratón/teclado)
+# ============================================================
+def controlar_ui(teclas: list = None, escribir: str = None, click_x: int = None, click_y: int = None, click: bool = False, pausa: int = 1) -> str:
+    """Controla el ratón y el teclado de la computadora."""
+    try:
+        import pyautogui
+        import keyboard
+    except ImportError:
+        return "[ERROR] Librerías de UI no instaladas. Ejecuta pip install pyautogui keyboard primero."
+
+    logger.info("Herramienta ejecutada: controlar_ui")
+    res = []
+    try:
+        if click_x is not None and click_y is not None:
+            pyautogui.click(click_x, click_y)
+            res.append(f"Click en ({click_x}, {click_y})")
+        elif click:
+            pyautogui.click()
+            res.append("Click en posición actual")
+
+        if escribir:
+            # Escribir con un pequeño intervalo para parecer natural
+            pyautogui.write(escribir, interval=0.05)
+            res.append(f"Texto escrito: '{escribir}'")
+
+        if teclas:
+            for tecla in teclas:
+                pyautogui.press(tecla)
+                time.sleep(0.5)
+            res.append(f"Teclas presionadas: {teclas}")
+
+        if pausa > 0:
+            time.sleep(pausa)
+            res.append(f"Pausa de {pausa}s")
+
+        return "[ÉXITO] Acciones de UI completadas:\n- " + "\n- ".join(res)
+    except Exception as e:
+        return f"[ERROR] Fallo al controlar UI: {e}"
+
+
+# ============================================================
+# 21. EJECUTAR PYTHON LOCAL
+# ============================================================
+def ejecutar_python_local(codigo: str) -> str:
+    """Ejecuta código python en caliente en el mismo entorno."""
+    logger.info("Herramienta ejecutada: ejecutar_python_local")
+    import ast
+    import sys
+    from io import StringIO
+    
+    blocked_keywords = ["os.system", "subprocess.call", "rm -rf"]
+    for kw in blocked_keywords:
+        if kw in codigo:
+            return f"[ERROR] Palabra clave bloqueada en código Python: {kw}"
+
+    old_stdout = sys.stdout
+    old_stderr = sys.stderr
+    redirected_output = StringIO()
+    redirected_error = StringIO()
+    sys.stdout = redirected_output
+    sys.stderr = redirected_error
+
+    try:
+        # Parse para validación rápida
+        ast.parse(codigo)
+        # Ejecutar en el global space
+        exec(codigo, globals())
+        out = redirected_output.getvalue()
+        err = redirected_error.getvalue()
+        res = ""
+        if out: res += f"[SALIDA]\n{out}\n"
+        if err: res += f"[ERRORES]\n{err}\n"
+        if not res: res = "[ÉXITO] Ejecutado sin salida."
+        return res
+    except Exception as e:
+        err = redirected_error.getvalue()
+        return f"[ERROR] Excepción: {e}\n[TRACE]\n{err}"
+    finally:
+        sys.stdout = old_stdout
+        sys.stderr = old_stderr
+
+
+# ============================================================
+# HABILIDADES (SKILLS) - ANTIGRAVITY
+# ============================================================
+def buscar_skill(consulta: str) -> str:
+    """Busca habilidades en skills_index.json."""
+    logger.info(f"Herramienta ejecutada: buscar_skill('{consulta}')")
+    import os, json
+    
+    index_path = os.path.join(WORKING_DIRECTORY, "skills_index.json")
+    if not os.path.exists(index_path):
+        return "El archivo de índice skills_index.json no se encuentra en la base del proyecto Cortana."
+        
+    try:
+        with open(index_path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            
+        consulta_lower = consulta.lower()
+        resultados = []
+        
+        if isinstance(data, list):
+            for skill in data:
+                nombre = skill.get("skill", "")
+                desc = skill.get("description", "")
+                cats = str(skill.get("categories", []))
+                
+                if consulta_lower in nombre.lower() or consulta_lower in desc.lower() or consulta_lower in cats.lower():
+                    resultados.append(f"- {nombre}: {desc}")
+        elif isinstance(data, dict):
+            for key, val in data.items():
+                if isinstance(val, dict):
+                    desc = val.get("description", "")
+                else:
+                    desc = str(val)
+                if consulta_lower in key.lower() or consulta_lower in desc.lower():
+                    resultados.append(f"- {key}: {desc}")
+                    
+        if not resultados:
+            skills_dir = os.path.join(WORKING_DIRECTORY, "skills")
+            if os.path.isdir(skills_dir):
+                carpetas = [d for d in os.listdir(skills_dir) if os.path.isdir(os.path.join(skills_dir, d))]
+                for carpeta in carpetas:
+                    if consulta_lower in carpeta.lower():
+                        resultados.append(f"- {carpeta} (Encontrado por búsqueda de carpeta directa)")
+                        
+        if not resultados:
+            return f"No se encontraron skills relacionadas con '{consulta}'. Intenta otros términos o en inglés."
+            
+        if len(resultados) > 30:
+            return "Se encontraron demasiados resultados:\\n" + "\\n".join(resultados[:30]) + "\\n(...hay más)"
+        return "Skills encontradas:\\n" + "\\n".join(resultados)
+    except Exception as e:
+        return f"Error al buscar skills: {e}"
+
+def leer_skill(nombre_skill: str) -> str:
+    """Lee y devuelve el archivo SKILL.md."""
+    logger.info(f"Herramienta ejecutada: leer_skill('{nombre_skill}')")
+    import os
+    
+    nombre_skill = nombre_skill.strip().replace(" ", "-").lower()
+    if nombre_skill.startswith("@"):
+        nombre_skill = nombre_skill[1:]
+        
+    ruta_skill = os.path.join(WORKING_DIRECTORY, "skills", nombre_skill, "SKILL.md")
+    if not os.path.exists(ruta_skill):
+        ruta_readme = os.path.join(WORKING_DIRECTORY, "skills", nombre_skill, "README.md")
+        if os.path.exists(ruta_readme):
+            ruta_skill = ruta_readme
+        else:
+            return f"No se encontró la instrucción SKILL.md para '{nombre_skill}'. Verifica el nombre con buscar_skill."
+            
+    try:
+        with open(ruta_skill, "r", encoding="utf-8") as f:
+            contenido = f.read()
+        return f"--- CONTENIDO DE LA SKILL '{nombre_skill}' ---\\n{contenido}\\n--- FIN DE LA SKILL ---"
+    except Exception as e:
+        return f"Error leyendo la skill: {str(e)}"
+
+# ============================================================
 # DEFINICIONES JSON SCHEMA PARA EL LLM (Function Calling)
 # ============================================================
 
@@ -1146,6 +1308,71 @@ AGENT_TOOLS = [
             },
         },
     },
+    # 20. Controlar UI
+    {
+        "type": "function",
+        "function": {
+            "name": "controlar_ui",
+            "description": "Controla el ratón y el teclado de la computadora. Úsalo para abrir aplicaciones, interactuar con ellas, presionar botones o escribir texto ciegamente. Las acciones se ejecutan en secuencia: click -> escribir -> teclas -> pausa.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "teclas": {"type": "array", "items": {"type": "string"}, "description": "Lista de teclas a presionar (e.g., ['tab', 'enter', 'win', 'ctrl'])\n"},
+                    "escribir": {"type": "string", "description": "Texto a tipear en el teclado simulating typing natural."},
+                    "click": {"type": "boolean", "description": "Si es true, hace click en la posición actual del ratón."},
+                    "click_x": {"type": "integer", "description": "Posición X para hacer click (opcional)"},
+                    "click_y": {"type": "integer", "description": "Posición Y para hacer click (opcional)"},
+                    "pausa": {"type": "integer", "description": "Segundos a esperar después de las operaciones (default: 1)"}
+                },
+                "required": [],
+            },
+        },
+    },
+    # 21. Ejecutar Python Local
+    {
+        "type": "function",
+        "function": {
+            "name": "ejecutar_python_local",
+            "description": "Ejecuta un script de Python de forma local y dinámica en el mismo proceso de Cortana. Te permite automatizar tareas sumamente avanzadas usando Playwright (web scraping / automatización de navegadores ciegamente), calculos avanzados, o control de sistema y procesos usando librerías nativas.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "codigo": {"type": "string", "description": "El bloque de código Python a ejecutar"}
+                },
+                "required": ["codigo"],
+            },
+        },
+    },
+    # 22. Buscar Skill
+    {
+        "type": "function",
+        "function": {
+            "name": "buscar_skill",
+            "description": "Busca dentro del inmenso catálogo de habilidades y directrices (más de 1300 best-practices, auditorías, automatizaciones). Úsalo cuando necesites saber cómo hacer un análisis o implementar un pipeline.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "consulta": {"type": "string", "description": "Término a buscar (ej. 'seo', 'react', 'security')"}
+                },
+                "required": ["consulta"],
+            },
+        },
+    },
+    # 23. Leer Skill
+    {
+        "type": "function",
+        "function": {
+            "name": "leer_skill",
+            "description": "Carga en tu memoria las reglas e instrucciones específicas de una habilidad encontrada con buscar_skill. Siempre lee la skill antes de operar en algo importante.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "nombre_skill": {"type": "string", "description": "El nombre exacto de la carpeta de la skill (ej. 'seo-audit')"}
+                },
+                "required": ["nombre_skill"],
+            },
+        },
+    },
 ]
 
 
@@ -1170,4 +1397,8 @@ HERRAMIENTAS_EJECUTABLES = {
     "coordinar_subagentes": coordinar_subagentes,
     "dormir": dormir,
     "info_proyecto": info_proyecto,
+    "controlar_ui": controlar_ui,
+    "ejecutar_python_local": ejecutar_python_local,
+    "buscar_skill": buscar_skill,
+    "leer_skill": leer_skill,
 }

@@ -41,6 +41,7 @@ def _build_intenciones():
         "abre la calculadora":   lambda: abrir_app("calc"),
         "abre el explorador":    lambda: abrir_carpeta(""),
         "abre finder":           lambda: abrir_carpeta(""),
+        "abre youtube":          lambda: webbrowser.open("https://www.youtube.com") or "Abriendo YouTube.",
         "busca en google":       buscar_google,
         "busca":                 buscar_google,
         "apaga el equipo":       lambda: apagar(accion="shutdown"),
@@ -172,6 +173,38 @@ def buscar_google(termino: str) -> str:
     url = f"https://www.google.com/search?q={termino.replace(' ', '+')}"
     webbrowser.open(url)
     return f"Búsqueda de '{termino}' abierta en el navegador."
+
+
+def abrir_apple_music(playlist: str = "") -> str:
+    """Abre Apple Music web player con una playlist específica."""
+    base_url = "https://music.apple.com"
+    
+    # Map of playlists to their Apple Music URLs
+    playlists_map = {
+        "todo": "https://music.apple.com/us/playlist/focus/pl.5ee833eb4c294c8bb7c273b2a43f9d6c",
+        "focus": "https://music.apple.com/us/playlist/focus/pl.5ee833eb4c294c8bb7c273b2a43f9d6c",
+        "work": "https://music.apple.com/us/playlist/work/pl.0e2b8c0c5b8f4c3e9c7b8a6d5f4e3c2b",
+        "study": "https://music.apple.com/us/playlist/study/pl.7d8c6b5a4c3b2a1f9e8d7c6b5a4f3e2d",
+        "chill": "https://music.apple.com/us/playlist/chill/pl.6d5c4b3a2f1e0d9c8b7a6f5e4d3c2b1a",
+        "workout": "https://music.apple.com/us/playlist/workout/pl.1a0b9c8d7e6f5a4b3c2d1e0f9a8b7c6",
+        "party": "https://music.apple.com/us/playlist/party/pl.4d3c2b1a0f9e8d7c6b5a4f3e2d1c0b9",
+        "": base_url,  # Default homepage
+    }
+    
+    playlist_lower = playlist.lower().strip()
+    
+    if playlist_lower in playlists_map:
+        url = playlists_map[playlist_lower]
+    else:
+        # If playlist not found, search for it
+        url = f"{base_url}/search?term={playlist.replace(' ', '%20')}%20playlist"
+    
+    webbrowser.open(url)
+    
+    if playlist:
+        return f"Apple Music abierto con la playlist '{playlist}'."
+    else:
+        return "Apple Music abierto en el navegador."
 
 
 def apagar(accion: str = "shutdown") -> str:

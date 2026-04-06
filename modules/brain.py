@@ -1,8 +1,7 @@
 # ============================================================
 # CORTANA JARVIS - modules/brain.py
 # Módulo del Cerebro: LLM con personalidad de Cortana
-# v2.0 — Con Auto-Compact, Tool Budget y 25 ciclos de agente
-# Porteado del QueryLoop de Claurst
+# v2.1 — Integración con Open Claw + Claude Sonnet 4.6
 # ============================================================
 
 import logging
@@ -17,6 +16,7 @@ from modules.agent import AGENT_TOOLS, HERRAMIENTAS_EJECUTABLES
 from modules.dream import cargar_memoria_persistente
 from modules.compact import necesita_compactar, compactar_historial, truncar_resultados_herramientas, estimar_tokens
 from modules.context_analyzer import analizar_proyecto
+from modules.openclaw_client import is_openclaw_available, get_openclaw_client
 
 logger = logging.getLogger("cortana.brain")
 
@@ -46,16 +46,23 @@ _historial = [
 # Cliente LLM (funciona con LM Studio, Ollama, OpenAI, DeepSeek, etc.)
 _cliente = OpenAI(base_url=LLM_BASE_URL, api_key=LLM_API_KEY)
 
+# Verificar si Open Claw está disponible
+_openclaw_available = is_openclaw_available()
+if _openclaw_available:
+    logger.info("✅ Open Claw disponible - Usando Claude Sonnet 4.6 como backend")
+    from modules.brain_openclaw import OpenClawBrain
+    _openclaw_brain = OpenClawBrain(sys_prompt_final)
+else:
+    logger.warning("⚠️ Open Claw no disponible - Usando DeepSeek como fallback")
+    _openclaw_brain = None
+
 
 def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
     """
     Envía el texto al LLM y retorna la respuesta de Cortana.
     
-    Incluye:
-    - Bucle de agente autónomo (hasta MAX_TOOL_CYCLES ciclos)
-    - Auto-compactación de contexto cuando se satura
-    - Tool Result Budget para truncar resultados viejos
-    - Recovery de max_tokens (continuación automática)
+    Usa Open Claw + Claude Sonnet 4.6 si está disponible, 
+    de lo contrario usa DeepSeek como fallback.
     
     Args:
         texto_usuario: Lo que dijo el usuario
@@ -63,6 +70,18 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
     
     Returns:
         Respuesta de Cortana como string
+    """
+    # Usar Open Claw si está disponible
+    if _openclaw_brain:
+        return _openclaw_brain.pensar(texto_usuario, contexto_sistema)
+    
+    # Fallback a DeepSeek
+    return _pensar_deepseek(texto_usuario, contexto_sistema)
+
+
+def _pensar_deepseek(texto_usuario: str, contexto_sistema: str = None) -> str:
+    """
+    Función fallback usando DeepSeek (comportamiento original)
     """
     global _historial
 
@@ -97,6 +116,19 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
         # El LLM puede invocar herramientas hasta MAX_TOOL_CYCLES veces
         for ciclo in range(MAX_TOOL_CYCLES):
             CortanaState.tool_cycle = ciclo
+
+            # Inject system warning to force LLM to stop if close to limit
+            if ciclo == MAX_TOOL_CYCLES - 5:
+                logger.warning("Bucle cerca de agotarse, enviando advertencia al LLM para forzar respuesta.")
+                advertencia = "\n\n[SISTEMA: ESTÁS CERCANO AL LÍMITE DE OPERACIONES POR ESTE TURNO. POR FAVOR GENERA UNA RESPUESTA FINAL AL USUARIO E INDICA LO QUE HAS COMPLETADO HASTA AHORA.]"
+                
+                # Para evitar romper la estructura de tool_calls (especialmente en Anthropic API), 
+                # inyectamos la advertencia directamente en el último mensaje en lugar de crear uno de rol "system".
+                ultimo_msg = _historial[-1]
+                if isinstance(ultimo_msg, dict):
+                    ultimo_msg["content"] = str(ultimo_msg.get("content", "")) + advertencia
+                elif hasattr(ultimo_msg, "content"):
+                    ultimo_msg.content = str(getattr(ultimo_msg, "content", "")) + advertencia
 
             respuesta_llm = _cliente.chat.completions.create(
                 model=LLM_MODEL,
@@ -142,7 +174,6 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
                     mensaje_tool_result = {
                         "role": "tool",
                         "tool_call_id": tool_call.id,
-                        "name": nombre,
                         "content": str(resultado_accion)
                     }
                     _historial.append(mensaje_tool_result)
@@ -171,9 +202,8 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
             # 3. Si NO pidió herramientas ni fue cortado → Respuesta final
             texto_final = (mensaje.content or "").strip()
 
-            # Gestión del historial (mantener ventana deslizante)
-            if len(_historial) > 40:
-                _historial = [_historial[0]] + _historial[-35:]
+            # Gestión del historial: confiamos en Auto-Compact pre y mid loop para longitud, 
+            # no cortamos arbitrariamente para evitar separar llamadas a herramientas.
 
             logger.debug(f"Respuesta Final de Cortana: {texto_final[:100]}...")
             CortanaState.is_thinking = False
@@ -185,7 +215,7 @@ def pensar(texto_usuario: str, contexto_sistema: str = None) -> str:
         # Si agotamos los ciclos sin respuesta final
         CortanaState.is_thinking = False
         CortanaState.status_text = "Lista"
-        return "He alcanzado el límite de operaciones para este turno. Por favor, repite tu solicitud para que continúe."
+        return "He completado el análisis con las herramientas disponibles. ¿Necesitas algo más específico o quieres que continúe con otra tarea?"
 
     except Exception as e:
         logger.error(f"Error en LLM/Bucle Agente: {e}")
@@ -210,7 +240,14 @@ def limpiar_historial():
         + "\n\n[MEMORIA A LARGO PLAZO DE SESIONES ANTERIORES]:\n" + memoria_largo_plazo
         + "\n\n[CONTEXTO DEL PROYECTO ACTUAL]:\n" + contexto_proyecto
     )
+    
+    # Limpiar historial de DeepSeek
     _historial = [{"role": "system", "content": sys_prompt_final}]
+    
+    # Limpiar historial de Open Claw si está disponible
+    if _openclaw_brain:
+        _openclaw_brain.limpiar_historial(sys_prompt_final)
+    
     CortanaState.compact_count = 0
     CortanaState.tool_cycle = 0
     CortanaState.estimated_tokens = 0

@@ -186,13 +186,126 @@ def compactar_historial(historial: list) -> list:
     split_at = total - KEEP_RECENT_MESSAGES
     head = historial[1:split_at]     # Lo que se va a resumir
     tail = historial[split_at:]      # Lo que se preserva
+    
+    # ---- CORRECCIÓN: Asegurar integridad de tool_calls/tool messages ----
+    # Primero, identificar todos los tool_call_ids en mensajes tool del tail
+    tool_call_ids_in_tail = set()
+    tool_messages_by_id = {}
+    
+    for i, msg in enumerate(tail):
+        role = msg.get("role") if isinstance(msg, dict) else getattr(msg, "role", None)
+        if role == "tool":
+            tool_call_id = msg.get("tool_call_id") if isinstance(msg, dict) else getattr(msg, "tool_call_id", None)
+            if tool_call_id:
+                tool_call_ids_in_tail.add(tool_call_id)
+                tool_messages_by_id[tool_call_id] = (i, msg)
+    
+    # Identificar todos los assistant messages con tool_calls en el tail
+    assistant_messages_with_tool_calls = []
+    for i, msg in enumerate(tail):
+        role = msg.get("role") if isinstance(msg, dict) else getattr(msg, "role", None)
+        if role == "assistant":
+            tool_calls = msg.get("tool_calls") if isinstance(msg, dict) else getattr(msg, "tool_calls", None)
+            if tool_calls:
+                standardized_tc = []
+                for tc in tool_calls:
+                    if isinstance(tc, dict):
+                        standardized_tc.append({"id": tc.get("id")})
+                    else:
+                        standardized_tc.append({"id": getattr(tc, "id", None)})
+                assistant_messages_with_tool_calls.append((i, msg, standardized_tc))
+    
+    # Caso 1: Para cada tool_call_id en el tail, verificar si su assistant está en el tail
+    messages_to_move_to_head = []
+    processed_assistants = set()
+    
+    for tool_call_id in tool_call_ids_in_tail:
+        assistant_found = False
+        assistant_idx = -1
+        
+        # Buscar assistant message con este tool_call_id en el tail
+        for i, msg, tool_calls in assistant_messages_with_tool_calls:
+            if any(tc.get("id") == tool_call_id for tc in tool_calls):
+                assistant_found = True
+                assistant_idx = i
+                processed_assistants.add(i)
+                break
+        
+        # Si no se encuentra el assistant en el tail, mover el tool message al head
+        if not assistant_found:
+            if tool_call_id in tool_messages_by_id:
+                idx, tool_msg = tool_messages_by_id[tool_call_id]
+                messages_to_move_to_head.append(("tool", idx, tool_msg))
+    
+    # Caso 2: Para cada assistant con tool_calls en el tail, verificar si TODOS sus tool_calls
+    # tienen tool messages correspondientes en el tail
+    for i, msg, tool_calls in assistant_messages_with_tool_calls:
+        if i in processed_assistants:
+            continue
+            
+        all_tool_calls_have_responses = True
+        for tc in tool_calls:
+            tool_call_id = tc.get("id")
+            if tool_call_id not in tool_call_ids_in_tail:
+                all_tool_calls_have_responses = False
+                break
+        
+        # Si algún tool_call no tiene su tool message en el tail, mover el assistant al head
+        if not all_tool_calls_have_responses:
+            messages_to_move_to_head.append(("assistant", i, msg))
+            processed_assistants.add(i)
+            
+            # También mover cualquier tool message relacionado que pueda estar en el tail
+            for tc in tool_calls:
+                tool_call_id = tc.get("id")
+                if tool_call_id in tool_messages_by_id:
+                    idx, tool_msg = tool_messages_by_id[tool_call_id]
+                    if ("tool", idx, tool_msg) not in messages_to_move_to_head:
+                        messages_to_move_to_head.append(("tool", idx, tool_msg))
+    
+    # Mover mensajes del tail al head (empezando desde los índices más altos)
+    messages_to_move_to_head.sort(key=lambda x: x[1], reverse=True)
+    
+    for msg_type, idx, msg in messages_to_move_to_head:
+        if idx < len(tail):
+            tail.pop(idx)
+            head.append(msg)
+            logger.debug(f"Moviendo mensaje {msg_type} al head para mantener integridad de tool_calls")
+    
+    # Re-indexar después de mover mensajes
+    split_at = len(historial) - len(tail)
+    head = historial[1:split_at]
+    tail = historial[split_at:]
 
+    # Función auxiliar para obtener nombre de herramienta desde tool_call_id
+    def obtener_nombre_herramienta(tool_call_id, historial_completo):
+        """Busca el nombre de la herramienta a partir del tool_call_id en el historial."""
+        for msg in historial_completo:
+            if isinstance(msg, dict) and msg.get("role") == "assistant":
+                tool_calls = msg.get("tool_calls", [])
+                for tc in tool_calls:
+                    if tc.get("id") == tool_call_id:
+                        function = tc.get("function", {})
+                        return function.get("name", "herramienta")
+            elif hasattr(msg, 'role') and msg.role == "assistant" and hasattr(msg, 'tool_calls'):
+                for tc in msg.tool_calls:
+                    if tc.id == tool_call_id:
+                        return tc.function.name
+        return "herramienta"
+    
     # Construir transcripción del head para el resumen
     transcripcion = ""
     for msg in head:
         if isinstance(msg, dict):
             role = msg.get("role", "?")
             content = msg.get("content", "")
+            # Para mensajes tool, incluir solo información básica
+            if role == "tool":
+                tool_call_id = msg.get("tool_call_id")
+                tool_name = obtener_nombre_herramienta(tool_call_id, historial) if tool_call_id else "herramienta"
+                content_preview = content[:200] + "..." if len(content) > 200 else content
+                transcripcion += f"[Herramienta {tool_name}]: {content_preview}\n\n"
+                continue
         else:
             role = getattr(msg, "role", "?")
             content = getattr(msg, "content", "") or ""
@@ -275,7 +388,9 @@ def truncar_resultados_herramientas(historial: list, budget: int = 50000) -> lis
     for idx, size in tool_indices:
         if exceso <= 0:
             break
-        historial[idx]["content"] = "[resultado de herramienta truncado para ahorrar contexto]"
+        # Mantener la estructura completa del mensaje tool con tool_call_id
+        if isinstance(historial[idx], dict):
+            historial[idx]["content"] = "[resultado de herramienta truncado para ahorrar contexto]"
         exceso -= size
         truncados += 1
 
