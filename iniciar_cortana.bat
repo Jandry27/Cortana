@@ -15,7 +15,7 @@ echo  Para modo VOZ: usa iniciar_cortana_voz.bat
 echo.
 
 set PYTHONIOENCODING=utf-8
-"C:\Users\PC\AppData\Local\Microsoft\WindowsApps\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\python.exe" -X utf8 main.py
+".\.venv\Scripts\python.exe" -X utf8 main.py --texto
 
 echo.
 echo  Cortana desconectada.
