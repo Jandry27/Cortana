@@ -89,13 +89,13 @@ class TelegramNotifier:
                 return False
             
             # Enviar mensaje usando chat ID numérico
-            self._bot.send_message(chat_id, message)
+            self._bot.send_message(chat_id, message, timeout=15)
             print(f"{Fore.GREEN}[Telegram Notifier] Mensaje enviado a Telegram.{Style.RESET_ALL}")
             return True
             
         except Exception as e:
             logger.error(f"Error enviando notificación a Telegram: {e}")
-            print(f"{Fore.RED}[Telegram Notifier] Error enviando mensaje: {e}{Style.RESET_ALL}")
+            print(f"{Fore.RED}[Telegram Notifier] Advertencia: Error de red o timeout enviando mensaje ({e}).{Style.RESET_ALL}")
             return False
     
     def send_response(self, user_query: str, cortana_response: str):
@@ -126,10 +126,14 @@ class TelegramNotifier:
 # Instancia global
 telegram_notifier = TelegramNotifier()
 
+import threading
+
 def send_to_telegram(message: str, chat_id: str = None) -> bool:
-    """Función de conveniencia para enviar mensajes a Telegram"""
-    return telegram_notifier.send_notification(message, chat_id)
+    """Función de conveniencia para enviar mensajes a Telegram en segundo plano"""
+    threading.Thread(target=telegram_notifier.send_notification, args=(message, chat_id), daemon=True).start()
+    return True
 
 def send_response_to_telegram(user_query: str, cortana_response: str) -> bool:
-    """Función de conveniencia para enviar respuestas completas a Telegram"""
-    return telegram_notifier.send_response(user_query, cortana_response)
+    """Función de conveniencia para enviar respuestas completas a Telegram en segundo plano"""
+    threading.Thread(target=telegram_notifier.send_response, args=(user_query, cortana_response), daemon=True).start()
+    return True

@@ -65,13 +65,26 @@ def arrancar_telegram(callback_procesar):
         except Exception:
             pass
 
-        bot.reply_to(message, "Procesando orden...")
+        try:
+            bot.reply_to(message, "Procesando orden...", timeout=15)
+        except Exception as e:
+            logger.warning(f"Advertencia: no se pudo enviar 'Procesando orden': {e}")
         
         # Enviar al cerebro (main.py > procesar_comando)
-        respuesta = callback_procesar(texto)
-        
-        if respuesta:
-            bot.reply_to(message, respuesta)
+        try:
+            respuesta = callback_procesar(texto)
+            if respuesta:
+                try:
+                    bot.reply_to(message, respuesta, timeout=15)
+                except Exception as e:
+                    logger.error(f"Error al enviar respuesta final: {e}")
+        except Exception as e:
+            logger.error(f"Error interno en callback_procesar: {e}")
+            try:
+                bot.reply_to(message, f"Error al procesar: {e}", timeout=15)
+            except:
+                pass
+
 
     @bot.message_handler(content_types=['voice', 'audio'])
     def recibe_audio(message):
@@ -86,7 +99,11 @@ def arrancar_telegram(callback_procesar):
         except Exception:
             pass
 
-        bot.reply_to(message, "Descargando voz asegurada...")
+        try:
+            bot.reply_to(message, "Descargando voz asegurada...", timeout=10)
+        except Exception as e:
+            pass
+            
         try:
             # Descargar archivo de voz de Telegram (formato .ogg típicamente)
             file_info = bot.get_file(message.voice.file_id)
@@ -98,23 +115,42 @@ def arrancar_telegram(callback_procesar):
             tmp.close()
             
             # Usar nuestro Whisper interno para entender el audio de Telegram
-            bot.reply_to(message, "Traduciendo audio...")
+            try:
+                bot.reply_to(message, "Traduciendo audio...", timeout=10)
+            except:
+                pass
+                
             from modules.listener import _transcribir
             texto_traducido = _transcribir(tmp.name)
             
-            bot.reply_to(message, f"[{texto_traducido}]\nProcesando...")
+            try:
+                bot.reply_to(message, f"[{texto_traducido}]\nProcesando...", timeout=10)
+            except:
+                pass
             
             # Ejecutar el comando en el sistema PC
-            respuesta = callback_procesar(texto_traducido)
-            if respuesta:
-                bot.reply_to(message, respuesta)
+            try:
+                respuesta = callback_procesar(texto_traducido)
+                if respuesta:
+                    try:
+                        bot.reply_to(message, respuesta, timeout=15)
+                    except Exception as e:
+                        logger.error(f"Error enviando respuesta de audio procesado: {e}")
+            except Exception as e:
+                logger.error(f"Error procesando audio: {e}")
                 
         except Exception as e:
-            bot.reply_to(message, f"Ups, falló la desencriptación del audio: {str(e)}")
+            try:
+                bot.reply_to(message, f"Ups, falló la desencriptación del audio: {str(e)}", timeout=10)
+            except:
+                pass
 
-    # Iniciar polling con manejo de errores de autenticación
-    try:
-        bot.infinity_polling(timeout=10, long_polling_timeout=5)
-    except Exception as e:
-        logger.error(f"Telegram polling detenido: {e}")
-        print(f"{Fore.RED}[Telegram] Bot desconectado: {e}{Style.RESET_ALL}")
+    # Iniciar polling silencioso para evitar flood en caso de caída de red
+    telebot.logger.setLevel(logging.CRITICAL)
+    import time
+    
+    while True:
+        try:
+            bot.polling(none_stop=True, timeout=15, long_polling_timeout=15)
+        except Exception:
+            time.sleep(10) # Espera silenciosa si no hay internet o falla la API

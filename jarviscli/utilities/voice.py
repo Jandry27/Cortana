@@ -71,7 +71,7 @@ def remove_ansi_escape_seq(text):
 class VoiceGTTS():
     def text_to_speech(self, speech):
         speech = remove_ansi_escape_seq(speech)
-        tts = gTTS(speech, lang="en")
+        tts = gTTS(speech, lang="es", tld="com.mx")  # español latino
         tts.save("voice.mp3")
         audio = AudioSegment.from_mp3('voice.mp3')
         playback.play(audio)
@@ -82,7 +82,8 @@ class VoiceMac():
     def text_to_speech(self, speech):
         speech = remove_ansi_escape_seq(speech)
         speech = speech.replace("'", "\\'")
-        system('say $\'{}\''.format(speech))
+        # Usar voz masculina en español latino si está disponible
+        system('say -v Juan $\'{}\''.format(speech))
 
 
 class Voice_general():
@@ -169,9 +170,19 @@ class VoiceWin():
         """
         speech = remove_ansi_escape_seq(speech)
         self.create()
-        self.engine.setProperty('rate', 170)  # setting up new voice rate
+        self.engine.setProperty('rate', 150)  # velocidad más lenta como Jarvis
         voices = self.engine.getProperty('voices')  # getting details of current voice
-        self.engine.setProperty('voices', voices[1].id)  # changing index, changes voices. 1 for female
+        
+        # Buscar voz masculina (Jarvis style)
+        for voice in voices:
+            if "David" in voice.name or "Microsoft David" in voice.name:
+                self.engine.setProperty('voice', voice.id)
+                break
+            elif "Zira" not in voice.name and "female" not in voice.name.lower():
+                # Si no encuentra David, usa cualquier voz masculina
+                self.engine.setProperty('voice', voice.id)
+                break
+        
         self.engine.say(speech)
         self.engine.runAndWait()
         self.destroy()
